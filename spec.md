@@ -256,6 +256,8 @@ This is the one ordering rule for every register, from genesis. Pure reveal orde
 - `(commit_height, commit_tx_index, commit_vout)` when the reveal is a single-transaction inscription, `vin[0]` is a committed reveal (`committed-envelope.md` (Doginals spec set) §3), and the output it spends confirmed at most **W = 30** blocks before the reveal;
 - otherwise `(reveal_height, reveal_tx_index, 0)`.
 
+**Committed reveal (clarified 2026-11-30).** `vin[0]` counts as a committed reveal only when (a) its redeem is the committed lock with a **compressed 33-byte key** (`02`/`03`), and (b) the output it spends is exactly `OP_HASH160 <HASH160(redeem)> OP_EQUAL`. Rule (b) never changes a result in practice (only P2SH commits are looked up, and spending P2SH forces the redeem to hash to the commit), but indexers MUST check it explicitly. Rule (a) is new: a register whose lock used an uncompressed key now ranks by its reveal. Existing rows are not rewritten until an indexer reindexes. The same lock rules apply to Ðatomicals ([jonheaven/datomicals](https://github.com/jonheaven/datomicals) spec §4).
+
 **Rule.** A register for a free name wins. For a taken name, it wins (and the existing register becomes a missed claim) only when its key is lower than the existing row's key and the tip has not passed `existing_key_height + W` (the row is still **pending**). Once a row is past that height it is **final**: no later reveal could still out-rank it, because a commit older than `W` blocks no longer gives priority. Final rows are never displaced. A register with no qualifying commit simply carries its reveal key, so reveal order still decides between such registers.
 
 **Bitwork.** A JSON register MAY carry `"bitworkc"` (commit txid) and/or `"bitworkr"` (reveal txid), `bitwork.md` (Doginals spec set). A claim the txid does not meet voids the register (logged, not a name). Apps MAY show the commit txid's leading zeros as a badge.
@@ -489,6 +491,7 @@ Works on unminted names. Not an on-chain field. See [`rarity.md`](rarity.md)
 
 ## 16. Changelog
 
+- **v1.3.1 (2026-11-30).** A committed reveal needs a compressed key and a commit that paid P2SH of its redeem (§5.7). dogex `e08fa62`.
 - **v1.3 (2026-11-24).** Records belong to a holding: they reset when the owner changes (§5.3, §7). Replays MUST rank with the §5.7 key, keep the last `W` blocks of P2SH outputs, and honor bitwork (§5.7). `vectors/conformance.json` gains `sequences`.
 - **2026-11-20.** Commit-first priority (§5.7) became the one ordering rule, with no activation height.
 - **v1.2 (2026-10-18).** Records, lookalike rules, and same-block ordering.
