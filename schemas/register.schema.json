@@ -1,6 +1,6 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "$id": "https://dogenals.com/spec/protocols/dns/schemas/register.schema.json",
+  "$id": "https://doginals.lol/spec/protocols/dns/schemas/register.schema.json",
   "title": "DNS register inscription body",
   "description": "JSON inscription body only. This object is valid solely as the content of an ord envelope (text/plain names need no JSON). The same bytes in an OP_RETURN, including any DNS1|reg|… pipe string, are not a registration.",
   "type": "object",
