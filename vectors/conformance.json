@@ -1,6 +1,6 @@
 {
   "protocol": "dns",
-  "version": "1.3",
+  "version": "1.3.2",
   "vectors": [
     {
       "id": "plain-jon",
@@ -131,15 +131,15 @@
     {
       "id": "mixed-script-rejected",
       "ok": false,
-      "body": "j\u043en.doge",
+      "body": "jоn.doge",
       "reason": "Latin plus Cyrillic in one label is a homoglyph. Reject. Do not fold onto ASCII."
     },
     {
       "id": "cyrillic-lookalike-distinct",
       "ok": true,
       "op": "register",
-      "body": "\u0441\u043e\u0440\u0435\u0445.doge",
-      "name": "\u0441\u043e\u0440\u0435\u0445.doge",
+      "body": "сорех.doge",
+      "name": "сорех.doge",
       "confusable": true
     },
     {
@@ -155,6 +155,59 @@
       "carrier": "op_return",
       "body": "{\"p\":\"dns\",\"op\":\"register\",\"name\":\"jon.doge\"}",
       "reason": "JSON registers only as inscription content."
+    },
+    {
+      "id": "han-hiragana-one-label",
+      "ok": true,
+      "op": "register",
+      "body": "犬かぼす.doge",
+      "name": "犬かぼす.doge"
+    },
+    {
+      "id": "latin-han-label",
+      "ok": true,
+      "op": "register",
+      "body": "東京tower.doge",
+      "name": "東京tower.doge"
+    },
+    {
+      "id": "katakana-prolonged-sound",
+      "ok": true,
+      "op": "register",
+      "body": "ラーメン.doge",
+      "name": "ラーメン.doge"
+    },
+    {
+      "id": "hangul-label",
+      "ok": true,
+      "op": "register",
+      "body": "김치.doge",
+      "name": "김치.doge"
+    },
+    {
+      "id": "latin-hangul-label",
+      "ok": true,
+      "op": "register",
+      "body": "김jon.doge",
+      "name": "김jon.doge"
+    },
+    {
+      "id": "latin-cyrillic-doge-label",
+      "ok": false,
+      "op": "register",
+      "body": "dоge.doge"
+    },
+    {
+      "id": "han-cyrillic-label",
+      "ok": false,
+      "op": "register",
+      "body": "犬дима.doge"
+    },
+    {
+      "id": "hangul-filler-label",
+      "ok": false,
+      "op": "register",
+      "body": "jonㅤ.doge"
     }
   ],
   "sequences_notes": "Each sequence is applied in order. A, B are distinct owner addresses. 'h' is the block height, 'tx' the transaction index. A register ranks by its reveal (h, tx, 0) unless 'committed' is true: then it ranks by 'commit', the P2SH output its reveal spends, when that output confirmed at most W = 30 blocks earlier (spec 5.7). 'move' spends the register output to 'to' (null = an output no address can spend). A config listed with 'sameTxAsMove' rides in the transaction of the move before it. 'expect' is the name's state after the last step; 'records' {} means no records. A replay and a live indexer MUST reach the same 'expect'.",
@@ -181,7 +234,7 @@
         "records": {},
         "configured": false
       },
-      "reason": "Records belong to a holding (\u00a75.3). The buyer never inherits the seller's pay-to."
+      "reason": "Records belong to a holding (§5.3). The buyer never inherits the seller's pay-to."
     },
     {
       "id": "transfer-resets-config-records",
@@ -358,7 +411,7 @@
         "owner": "A",
         "missedClaims": 1
       },
-      "reason": "A's commit (99) out-ranks B's reveal (100) inside W = 30. A replay keeps the last 30 blocks of P2SH outputs and agrees with a live indexer (\u00a75.7)."
+      "reason": "A's commit (99) out-ranks B's reveal (100) inside W = 30. A replay keeps the last 30 blocks of P2SH outputs and agrees with a live indexer (§5.7)."
     },
     {
       "id": "replay-classic-reveal-ranks-by-reveal",

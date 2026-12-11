@@ -1,9 +1,9 @@
 # DNS — Dogecoin Names System
 
-**Version:** v1.3 — records belong to a holding; one priority key for every indexer  
+**Version:** v1.3.2 — records belong to a holding; one priority key for every indexer  
 **Ordering:** commit-first (§5.7) — one rule, no activation height  
 **Status:** Launch draft — registration carrier is normative  
-**Last Updated:** 2026-11-24  
+**Last Updated:** 2026-12-11  
 **Chain:** Dogecoin  
 **Protocol Marker:** `p: "dns"` (JSON) or plain `label.namespace`  
 **Hero namespace:** `.doge`  
@@ -308,8 +308,8 @@ Indexers MUST:
 - Reject whitespace, controls, invisible format/bidi junk, and slash/dot lookalikes (`／` `。` fraction slash, …).
 - Cap each part at **63 Unicode scalars**.
 - Stored form is folded + lowercased so `Ｊｏｎ.doge` and `jon.doge` are one name.
-- **One letter-script per part.** Digits, hyphen, combining marks, and emoji may sit with that script. A label that mixes letter scripts (Latin `j` plus Cyrillic `о`) is rejected. This is the homoglyph control. Do not fold Cyrillic or Greek onto ASCII — that would let a lookalike squat the Latin name.
-- A name that is entirely an ASCII lookalike in another script (Cyrillic `сорех.doge`) is still a distinct name. Indexers MUST set `confusable: true` on it. Product UIs SHOULD show a lookalike warning and SHOULD prefer ASCII in search suggestions. The stored key does not change.
+- **One script per part, with the East Asian sets.** Take every letter and every non-ASCII number in the part (ASCII `a-z` is Latin) and look up its Unicode 18.0 Script_Extensions. Digits, hyphen, combining marks, and emoji are ignored. The part is accepted when all of them fit one script, or Latin + Han + Hiragana + Katakana, or Latin + Han + Bopomofo, or Latin + Han + Hangul. This is the UTS #39 “Highly Restrictive” profile and it is the same rule as the @ spec §6 item 7. `犬かぼす.doge`, `東京tower.doge`, `ラーメン.doge`, and `김치.doge` are names. A part that mixes Latin `j` with Cyrillic `о` is rejected. This is the homoglyph control. Do not fold Cyrillic or Greek onto ASCII — that would let a lookalike squat the Latin name.
+- A name that is entirely an ASCII lookalike in another script (Cyrillic `сорех.doge`) is still a distinct name. Indexers MUST set `confusable: true` on it. The lookalike table is `data/ascii-lookalikes.txt` in this repo, one list for DNS and for @ handles; the label never rejects. Product UIs SHOULD show a lookalike warning and SHOULD prefer ASCII in search suggestions. The stored key does not change.
 
 Open namespaces mean SNS-style leftovers like `readme.md`, `1.dogimap`, and doge-speak `such.123` can mint — intentional FCFS. No reserved-label list.
 
@@ -491,6 +491,7 @@ Works on unminted names. Not an on-chain field. See [`rarity.md`](rarity.md)
 
 ## 16. Changelog
 
+- **v1.3.2 (2026-12-11).** §6 script rule admits the East Asian sets (Latin with Han and Hiragana, Katakana, Bopomofo or Hangul), so Japanese, Korean, and Chinese names register. It only admits names the old rule rejected, so no registered name changes. The lookalike table is published as `data/ascii-lookalikes.txt` (the union of the dogex and storefront lists) and is shared with the @ spec.
 - **v1.3.1 (2026-11-30).** A committed reveal needs a compressed key and a commit that paid P2SH of its redeem (§5.7). dogex `e08fa62`.
 - **v1.3 (2026-11-24).** Records belong to a holding: they reset when the owner changes (§5.3, §7). Replays MUST rank with the §5.7 key, keep the last `W` blocks of P2SH outputs, and honor bitwork (§5.7). `vectors/conformance.json` gains `sequences`.
 - **2026-11-20.** Commit-first priority (§5.7) became the one ordering rule, with no activation height.
