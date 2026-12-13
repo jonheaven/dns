@@ -402,7 +402,7 @@ Chain truth:
 
 command.dog MAY probe `url` (HEAD/GET, short timeout, no private IPs) and attach `live: true|false` to a directory. That probe is **not** chain truth.
 
-Storefront (`dogenals/web-com`):
+Storefront (`dogespecs/web-com`):
 
 - `/names` — search, register, recent claim feed, explore, my names (primary)
 - `/names/stats` — holder, pattern, and missed-FCFS audit
