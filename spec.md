@@ -330,6 +330,8 @@ Indexers MAY expose `GET /api/dns/list?prefix=such` (match on the left label) so
 | `site` | On-chain site. SNS calls this `relay`. | Inscription id `txid` + `i` + index |
 | `avatar` | Image inscription or URL | Inscription id or `https://` URL, max 128 chars |
 | `content` | Bio / text | UTF-8, max 280 chars |
+| `banner` | Profile background image | Inscription id or `https://` URL, max 128 chars. Same rules as `avatar` |
+| `featured` | Pieces the holder shows first on a profile | Array of up to 6 inscription ids. Order is display order. `[]` clears. An id the address no longer holds is still a valid record; clients SHOULD skip it when drawing |
 | `cname` | Alias hint | Valid name; product MAY redirect `/n/a` → `/n/b` |
 | `nostr` | Nostr pubkey | 64 hex characters, or `npub1…` |
 | `lightning` | Lightning address | `user@host`, or `lnurl1…`. Alias `lud16` |
@@ -491,6 +493,7 @@ Works on unminted names. Not an on-chain field. See [`rarity.md`](rarity.md)
 
 ## 16. Changelog
 
+- **v1.4 (2026-12-14).** Two profile records: `banner` (background image, same form as `avatar`) and `featured` (up to 6 inscription ids shown first). Additive only: no name, owner or primary changes, and an indexer that ignores them still agrees on every registration.
 - **v1.3.2 (2026-12-11).** §6 script rule admits the East Asian sets (Latin with Han and Hiragana, Katakana, Bopomofo or Hangul), so Japanese, Korean, and Chinese names register. It only admits names the old rule rejected, so no registered name changes. The lookalike table is published as `data/ascii-lookalikes.txt` (the union of the dogex and storefront lists) and is shared with the @ spec.
 - **v1.3.1 (2026-11-30).** A committed reveal needs a compressed key and a commit that paid P2SH of its redeem (§5.7). dogex `e08fa62`.
 - **v1.3 (2026-11-24).** Records belong to a holding: they reset when the owner changes (§5.3, §7). Replays MUST rank with the §5.7 key, keep the last `W` blocks of P2SH outputs, and honor bitwork (§5.7). `vectors/conformance.json` gains `sequences`.

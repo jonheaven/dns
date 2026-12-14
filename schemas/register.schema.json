@@ -25,6 +25,8 @@
     "html": { "type": "string" },
     "avatar": { "type": "string" },
     "content": { "type": "string", "maxLength": 280 },
+    "banner": { "type": "string", "maxLength": 128, "description": "Profile background: inscription id or https URL." },
+    "featured": { "type": "array", "maxItems": 6, "items": { "type": "string", "pattern": "^[0-9a-f]{64}i[0-9]+$" }, "description": "Inscription ids shown first on a profile." },
     "cname": { "type": "string" },
     "nostr": { "type": "string", "description": "64 hex pubkey or npub1…" },
     "lightning": { "type": "string", "description": "user@host or lnurl1…" },
