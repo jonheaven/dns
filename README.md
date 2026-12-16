@@ -28,3 +28,7 @@ It is **not** ÐN05 (Nostr localpart), **not** Ð𝕏 (X handle bind), and **not
 - **Repository path:** `spec/protocols/dns/` · public copy [github.com/jonheaven/dns](https://github.com/jonheaven/dns)
 - **On-chain marker:** `"p": "dns"` (JSON) or plain-text `label.namespace`
 - **Product paths:** `/names` (primary) · `/dns` (mirror) · `/n/:name` (gateway)
+
+## License
+
+CC0 1.0 Universal: public domain. Implement, copy and adapt it without asking. See [LICENSE](LICENSE).
