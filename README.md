@@ -6,7 +6,7 @@ A `.doge` name is a Doginals inscription. The first valid inscription wins, and 
 
 | | |
 | ---: | --- |
-| **Version** | v1.6 (see the changelog at the end of [spec.md](spec.md)) |
+| **Version** | v1.7 (see the changelog at the end of [spec.md](spec.md)) |
 | **Class** | Transferable name object + site records |
 | **Payload** | Doginals inscription: plain `label.namespace` or JSON `"p": "dns"` |
 | **User-facing name** | ÐNS · Dogecoin Names System · `.doge` names |

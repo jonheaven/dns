@@ -122,7 +122,7 @@
         "type": "string",
         "pattern": "^[0-9a-fA-F]{64}i[0-9]+$"
       },
-      "description": "Site map: path to inscription id (spec §7.1). One bad entry voids the map."
+      "description": "Site map: path to inscription id (spec §7.1). A path that ends in /* is a folder, and its id is another map. One bad entry voids the map."
     },
     "entry": {
       "type": "string",

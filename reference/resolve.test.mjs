@@ -2,7 +2,7 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { describe, it } from 'node:test';
-import { fileAt, openName, parseSiteMap } from './resolve.mjs';
+import { fileAt, findFile, openName, parseSiteMap } from './resolve.mjs';
 
 const vectors = JSON.parse(readFileSync(new URL('../vectors/conformance.json', import.meta.url), 'utf8'));
 
@@ -12,6 +12,25 @@ describe('site_lookups', () => {
       assert.equal(fileAt(parseSiteMap(JSON.stringify({ map: v.map, entry: v.entry })), v.path), v.expect);
     });
   }
+});
+
+describe('site_folders', () => {
+  for (const v of vectors.site_folders) {
+    it(v.id, async () => {
+      const held = v.contents ?? vectors.site_folders_contents;
+      const content = async (id) => (held[id] ? JSON.stringify(held[id]) : null);
+      assert.equal(await findFile(parseSiteMap(await content(v.site)), v.path, content), v.expect);
+    });
+  }
+
+  it('gives the error page of the site with a page that is not there', async () => {
+    const [{ site }] = vectors.site_folders;
+    const got = await openName('jon.doge', '/nope', {
+      records: async () => ({ site }),
+      content: async (id) => (vectors.site_folders_contents[id] ? JSON.stringify(vectors.site_folders_contents[id]) : null),
+    });
+    assert.deepEqual([got.kind, got.id], ['not-found', `${'d'.repeat(64)}i0`]);
+  });
 });
 
 describe('opens', () => {

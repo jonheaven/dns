@@ -1,0 +1,1004 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Doge browser</title>
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#fbf8ef,#16140f);--panel:light-dark(#fff,#211e17);--ink:light-dark(#29241a,#f3ecdb);--soft:light-dark(#6d6455,#b0a68f);--line:light-dark(#e3dac4,#3a352a);--gold:light-dark(#a87407,#e8b93f);--good:light-dark(#2c7a3f,#7ccf8a);--bad:light-dark(#b3261e,#ff8a80)}
+*{box-sizing:border-box}[hidden]{display:none!important}
+body{margin:0;height:100dvh;display:flex;flex-direction:column;background:var(--bg);color:var(--ink);font:16px/1.5 system-ui,sans-serif}
+button,input,textarea{font:inherit;color:inherit}
+button{cursor:pointer;border:1px solid var(--line);border-radius:10px;background:var(--panel);padding:.45rem .8rem}
+button:hover{border-color:var(--gold)}
+:focus-visible{outline:2px solid var(--gold);outline-offset:2px}
+a{color:var(--gold)}
+header{border-bottom:1px solid var(--line);padding:.5rem .75rem}
+#bar{display:flex;gap:.4rem;align-items:center}
+#bar button{min-width:2.6rem}
+#address{flex:1;min-width:0;border:1px solid var(--line);border-radius:999px;background:var(--panel);padding:.45rem 1rem}
+#via{margin:.3rem .3rem 0;color:var(--soft);font-size:.9rem}#via:empty{display:none}
+#panel{margin:.4rem .3rem 0;font-size:.9rem}
+summary{cursor:pointer;color:var(--soft)}
+#badge{font-weight:600;margin-left:.5rem}#badge.good{color:var(--good)}#badge.part{color:var(--gold)}#badge.wrong{color:var(--bad)}
+#details{max-height:45dvh;overflow:auto;padding:.3rem 0 .5rem}
+#proof{list-style:none;margin:.3rem 0 .8rem;padding:0;max-width:75ch}
+#proof li{display:flex;gap:.6rem;padding:.15rem 0}#proof .who{font-weight:600}
+.mark{width:1em;flex:none;font-weight:700;color:var(--soft)}.is-true .mark{color:var(--good)}.is-false .mark{color:var(--bad)}
+#ask{max-width:75ch}#ask label{display:block;margin:.6rem 0 .2rem}
+#ask textarea{width:100%;border:1px solid var(--line);border-radius:10px;background:var(--panel);padding:.5rem;font:13px/1.5 ui-monospace,monospace}
+main{flex:1;min-height:0;display:flex}
+#stage{flex:1;min-width:0;display:flex;overflow:auto}
+#stage iframe{flex:1;border:0;background:#fff}
+#stage pre{margin:0;padding:1rem;white-space:pre-wrap;overflow-wrap:anywhere}
+.media{margin:auto;max-width:100%;max-height:100%}
+.message,#home{margin:auto;padding:1.5rem;max-width:36rem;overflow-wrap:anywhere}
+h1{font-size:1.6rem;line-height:1.2;margin:0 0 .6rem;text-wrap:balance}
+.pick{border-top:1px solid var(--line);padding:.8rem 0}.pick p{margin:.2rem 0 .5rem;color:var(--soft)}
+#home p{color:var(--soft)}#home .row{display:flex;flex-wrap:wrap;gap:.5rem}
+</style>
+</head>
+<body>
+<header>
+<form id="bar">
+<button type="button" id="back" aria-label="Back">←</button>
+<button type="button" id="forward" aria-label="Forward">→</button>
+<input id="address" aria-label="Doge name" placeholder="Type a Doge name, like wizard.dog" autocomplete="off" autocapitalize="none" spellcheck="false" enterkeyhint="go">
+<button>Open</button>
+</form>
+<p id="via"></p>
+<details id="panel">
+<summary>How do I know this is real?<span id="badge" role="status" hidden></span></summary>
+<div id="details">
+<ul id="proof"></ul>
+<details id="ask">
+<summary>Where to ask</summary>
+<label for="ask-index">Indexes, one per line. They say who holds a name.</label>
+<textarea id="ask-index" rows="2" spellcheck="false"></textarea>
+<label for="ask-tx">Transactions. Any explorer works, because the id proves the bytes.</label>
+<textarea id="ask-tx" rows="2" spellcheck="false"></textarea>
+<label for="ask-next">What spent a transaction. This is how a big file is followed to its end.</label>
+<textarea id="ask-next" rows="1" spellcheck="false"></textarea>
+<label for="ask-content">Files too big for one transaction.</label>
+<textarea id="ask-content" rows="1" spellcheck="false"></textarea>
+<p><button type="button" id="ask-save">Save</button> <button type="button" id="ask-reset">Put back the defaults</button> <span id="ask-note" role="status"></span></p>
+</details>
+</div>
+</details>
+</header>
+<main>
+<section id="home">
+<h1>A web browser that lives on Dogecoin</h1>
+<p>Type a Doge name to open its site. This page is one inscription. It reads the site from the chain and checks it here, on your device, so you don’t have to trust whoever sent it.</p>
+<div class="row"><button type="button" data-try="wizard.dog">Open wizard.dog</button><button type="button" id="save">Keep a copy of this browser</button></div>
+</section>
+<section id="stage" hidden></section>
+</main>
+<script type="module">
+
+const ID = /^[0-9a-f]{64}i\d+$/i;
+const BAD_PATH = /[\p{White_Space}\p{Cc}?#\\]/u;
+const MAX_FILES = 2000;
+const MAX_MAPS = 8;
+const lower = (s) => s.replace(/[A-Z]/g, (c) => c.toLowerCase());
+const isObject = (v) => Boolean(v) && typeof v === 'object' && !Array.isArray(v);
+async function openName(rawName, path, { records, content }) {
+ const name = lower(String(rawName).trim());
+ const own = await records(name);
+ if (!own) return { kind: 'unregistered', name };
+ let from = name;
+ let { url, site } = own;
+ if (!url && !site) {
+  const other = aliasOf(name, own.cname);
+  const theirs = other ? await records(other) : null;
+  if (theirs && (theirs.url || theirs.site)) {
+   from = other;
+   ({ url, site } = theirs);
+  }
+ }
+ if (url && /^https?:\/\//i.test(url)) return { kind: 'link', name, from, url };
+ if (!site) return { kind: 'profile', name, records: own };
+ const text = await content(site);
+ const map = typeof text === 'string' ? parseSiteMap(text) : null;
+ if (!map) return { kind: 'page', name, from, id: site };
+ const id = await findFile(map, path || '/', content);
+ if (id) return { kind: 'page', name, from, id };
+ return { kind: 'not-found', name, from, path, id: await findFile(map, '/404', content) };
+}
+function aliasOf(name, cname) {
+ const other = lower(String(cname ?? '').trim());
+ return other && other !== name && other.startsWith('@') === name.startsWith('@') ? other : null;
+}
+function parseSiteMap(text) {
+ for (const json of [text, text.replaceAll(',}', '}').replaceAll(',]', ']')]) {
+  let body;
+  try {
+   body = JSON.parse(json);
+  } catch {
+   continue;
+  }
+  return siteMapFrom(body);
+ }
+ return null;
+}
+function siteMapFrom(body) {
+ if (!isObject(body)) return null;
+ if (/^(dns|at)$/i.test(String(body.p)) && isObject(body.config)) body = { ...body.config, ...body };
+ if (!isObject(body.map)) return null;
+ const rows = Object.entries(body.map);
+ if (!rows.length || rows.length > MAX_FILES) return null;
+ if (!rows.every(([path, id]) => pathOk(path) && typeof id === 'string' && ID.test(id.trim()))) return null;
+ const files = new Map(rows.map(([path, id]) => [path, id.trim().toLowerCase()]));
+ const entry = typeof body.entry === 'string' && body.entry ? body.entry : null;
+ return { files, entry: entry && !entry.startsWith('/') ? `/${entry}` : entry };
+}
+function pathOk(path) {
+ return (
+  path.startsWith('/') &&
+  new TextEncoder().encode(path).length <= 256 &&
+  !BAD_PATH.test(path) &&
+  !path.split('/').some((part) => part === '.' || part === '..')
+ );
+}
+function fileAt({ files, entry }, path) {
+ const bare = path.replace(/\/+$/, '');
+ const tries = bare ? [path, bare, `${bare}.html`, `${bare}/index.html`] : ['/', entry, '/index.html'];
+ for (const t of tries) if (t && !t.endsWith('/*') && files.has(t)) return files.get(t);
+ return null;
+}
+function folderAt({ files }, path) {
+ let best = null;
+ for (const [key, id] of files) {
+  if (!key.endsWith('/*')) continue;
+  const folder = key.slice(0, -2);
+  if (path !== folder && !path.startsWith(`${folder}/`)) continue;
+  if (!best || folder.length > best.folder.length) best = { folder, id, path: path.slice(folder.length) || '/' };
+ }
+ return best;
+}
+async function findFile(map, path, content) {
+ for (let opened = 1; ; opened++) {
+  const id = fileAt(map, path);
+  if (id) return id;
+  const inside = folderAt(map, path);
+  if (!inside || opened === MAX_MAPS) return null;
+  const text = await content(inside.id);
+  const next = typeof text === 'string' ? parseSiteMap(text) : null;
+  if (!next) return inside.id;
+  map = next;
+  path = inside.path;
+ }
+}
+
+const rotl = (x, n) => (x << n) | (x >>> (32 - n));
+const PRIMES = (() => {
+ const out = [];
+ for (let n = 2; out.length < 64; n++) if (out.every((p) => n % p)) out.push(n);
+ return out;
+})();
+const fraction = (x) => ((x - Math.floor(x)) * 2 ** 32) | 0;
+const K256 = PRIMES.map((p) => fraction(Math.cbrt(p)));
+const H256 = PRIMES.slice(0, 8).map((p) => fraction(Math.sqrt(p)));
+function sha256(bytes) {
+ const size = ((bytes.length + 8) >> 6) * 64 + 64;
+ const data = new Uint8Array(size);
+ data.set(bytes);
+ data[bytes.length] = 0x80;
+ const view = new DataView(data.buffer);
+ view.setUint32(size - 8, Math.floor(bytes.length / 2 ** 29));
+ view.setUint32(size - 4, (bytes.length << 3) >>> 0);
+ const h = [...H256];
+ const w = new Int32Array(64);
+ for (let at = 0; at < size; at += 64) {
+  for (let i = 0; i < 16; i++) w[i] = view.getInt32(at + i * 4);
+  for (let i = 16; i < 64; i++) {
+   const a = w[i - 15];
+   const b = w[i - 2];
+   w[i] = (w[i - 16] + (rotl(a, 25) ^ rotl(a, 14) ^ (a >>> 3)) + w[i - 7] + (rotl(b, 15) ^ rotl(b, 13) ^ (b >>> 10))) | 0;
+  }
+  let [a, b, c, d, e, f, g, k] = h;
+  for (let i = 0; i < 64; i++) {
+   const t1 = (k + (rotl(e, 26) ^ rotl(e, 21) ^ rotl(e, 7)) + ((e & f) ^ (~e & g)) + K256[i] + w[i]) | 0;
+   const t2 = ((rotl(a, 30) ^ rotl(a, 19) ^ rotl(a, 10)) + ((a & b) ^ (a & c) ^ (b & c))) | 0;
+   [k, g, f, e, d, c, b, a] = [g, f, e, (d + t1) | 0, c, b, a, (t1 + t2) | 0];
+  }
+  [a, b, c, d, e, f, g, k].forEach((x, i) => (h[i] = (h[i] + x) | 0));
+ }
+ const out = new DataView(new ArrayBuffer(32));
+ h.forEach((x, i) => out.setInt32(i * 4, x));
+ return new Uint8Array(out.buffer);
+}
+const RL = [
+ [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15],
+ [7, 4, 13, 1, 10, 6, 15, 3, 12, 0, 9, 5, 2, 14, 11, 8],
+ [3, 10, 14, 4, 9, 15, 8, 1, 2, 7, 0, 6, 13, 11, 5, 12],
+ [1, 9, 11, 10, 0, 8, 12, 4, 13, 3, 7, 15, 14, 5, 6, 2],
+ [4, 0, 5, 9, 7, 12, 2, 10, 14, 1, 3, 8, 11, 6, 15, 13],
+];
+const RR = [
+ [5, 14, 7, 0, 9, 2, 11, 4, 13, 6, 15, 8, 1, 10, 3, 12],
+ [6, 11, 3, 7, 0, 13, 5, 10, 14, 15, 8, 12, 4, 9, 1, 2],
+ [15, 5, 1, 3, 7, 14, 6, 9, 11, 8, 12, 2, 10, 0, 4, 13],
+ [8, 6, 4, 1, 3, 11, 15, 0, 5, 12, 2, 13, 9, 7, 10, 14],
+ [12, 15, 10, 4, 1, 5, 8, 7, 6, 2, 13, 14, 0, 3, 9, 11],
+];
+const SL = [
+ [11, 14, 15, 12, 5, 8, 7, 9, 11, 13, 14, 15, 6, 7, 9, 8],
+ [7, 6, 8, 13, 11, 9, 7, 15, 7, 12, 15, 9, 11, 7, 13, 12],
+ [11, 13, 6, 7, 14, 9, 13, 15, 14, 8, 13, 6, 5, 12, 7, 5],
+ [11, 12, 14, 15, 14, 15, 9, 8, 9, 14, 5, 6, 8, 6, 5, 12],
+ [9, 15, 5, 11, 6, 8, 13, 12, 5, 12, 13, 14, 11, 8, 5, 6],
+];
+const SR = [
+ [8, 9, 9, 11, 13, 15, 15, 5, 7, 7, 8, 11, 14, 14, 12, 6],
+ [9, 13, 15, 7, 12, 8, 9, 11, 7, 7, 12, 7, 6, 15, 13, 11],
+ [9, 7, 15, 11, 8, 6, 6, 14, 12, 13, 5, 14, 13, 13, 7, 5],
+ [15, 5, 8, 11, 14, 14, 6, 14, 6, 9, 12, 9, 12, 5, 15, 8],
+ [8, 5, 12, 9, 12, 5, 14, 6, 8, 13, 6, 5, 15, 13, 11, 11],
+];
+const KL = [0, 0x5a827999, 0x6ed9eba1, 0x8f1bbcdc, 0xa953fd4e];
+const KR = [0x50a28be6, 0x5c4dd124, 0x6d703ef3, 0x7a6d76e9, 0];
+const mix = (j, x, y, z) =>
+ j === 0 ? x ^ y ^ z : j === 1 ? (x & y) | (~x & z) : j === 2 ? (x | ~y) ^ z : j === 3 ? (x & z) | (y & ~z) : x ^ (y | ~z);
+function ripemd160(bytes) {
+ const size = ((bytes.length + 8) >> 6) * 64 + 64;
+ const data = new Uint8Array(size);
+ data.set(bytes);
+ data[bytes.length] = 0x80;
+ const view = new DataView(data.buffer);
+ view.setUint32(size - 8, (bytes.length << 3) >>> 0, true);
+ let h = [0x67452301, 0xefcdab89, 0x98badcfe, 0x10325476, 0xc3d2e1f0];
+ for (let at = 0; at < size; at += 64) {
+  const lane = (order, shift, k, right) => {
+   let [a, b, c, d, e] = h;
+   for (let j = 0; j < 5; j++) {
+    for (let i = 0; i < 16; i++) {
+     const f = mix(right ? 4 - j : j, b, c, d);
+     const t = (rotl((a + f + view.getInt32(at + order[j][i] * 4, true) + k[j]) | 0, shift[j][i]) + e) | 0;
+     [a, e, d, c, b] = [e, d, rotl(c, 10), b, t];
+    }
+   }
+   return [a, b, c, d, e];
+  };
+  const l = lane(RL, SL, KL, false);
+  const r = lane(RR, SR, KR, true);
+  h = [h[1] + l[2] + r[3], h[2] + l[3] + r[4], h[3] + l[4] + r[0], h[4] + l[0] + r[1], h[0] + l[1] + r[2]].map((x) => x | 0);
+ }
+ const out = new DataView(new ArrayBuffer(20));
+ h.forEach((x, i) => out.setInt32(i * 4, x, true));
+ return new Uint8Array(out.buffer);
+}
+const hash160 = (bytes) => ripemd160(sha256(bytes));
+const hash256 = (bytes) => sha256(sha256(bytes));
+const toHex = (bytes) => Array.from(bytes, (b) => b.toString(16).padStart(2, '0')).join('');
+function fromHex(hex) {
+ if (hex.length % 2 || /[^0-9a-f]/i.test(hex)) throw new Error('not hex');
+ return Uint8Array.from({ length: hex.length / 2 }, (_, i) => parseInt(hex.slice(i * 2, i * 2 + 2), 16));
+}
+const same = (a, b) => Boolean(a && b) && a.length === b.length && a.every((x, i) => x === b[i]);
+function join(parts) {
+ const out = new Uint8Array(parts.reduce((n, p) => n + p.length, 0));
+ let at = 0;
+ for (const p of parts) {
+  out.set(p, at);
+  at += p.length;
+ }
+ return out;
+}
+const number = (bytes) => bytes.reduce((n, b, i) => n + b * 256 ** i, 0);
+const big = (bytes) => BigInt(`0x${toHex(bytes) || '0'}`);
+const text = (bytes) => new TextDecoder().decode(bytes);
+const B58 = '123456789ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz';
+function addressOf(hash) {
+ const body = join([Uint8Array.of(0x1e), hash]);
+ let n = big(join([body, hash256(body).subarray(0, 4)]));
+ let out = '';
+ for (; n; n /= 58n) out = B58[Number(n % 58n)] + out;
+ return out;
+}
+function readTx(hex) {
+ const raw = fromHex(hex);
+ let at = 0;
+ const take = (n) => {
+  if (at + n > raw.length) throw new Error('the transaction is cut short');
+  return raw.subarray(at, (at += n));
+ };
+ const count = () => {
+  const [n] = take(1);
+  return n < 0xfd ? n : number(take(n === 0xfd ? 2 : n === 0xfe ? 4 : 8));
+ };
+ const version = take(4);
+ const inputs = Array.from({ length: count() }, () => ({ prev: take(32), index: take(4), script: take(count()), sequence: take(4) }));
+ const outputs = Array.from({ length: count() }, () => ({ value: take(8), script: take(count()) }));
+ const locktime = take(4);
+ if (at !== raw.length) throw new Error('bytes left over');
+ const name = (hash) => toHex(Uint8Array.from(hash).reverse());
+ return {
+  id: name(hash256(raw)),
+  version,
+  inputs: inputs.map((i) => ({ ...i, txid: name(i.prev), vout: number(i.index) })),
+  outputs,
+  locktime,
+ };
+}
+function pushes(script) {
+ const out = [];
+ for (let i = 0; i < script.length; ) {
+  const op = script[i++];
+  let n = op;
+  if (op === 0x4f) n = -1;
+  else if (op >= 0x51 && op <= 0x60) n = -2;
+  else if (op === 0x4c || op === 0x4d) {
+   const wide = op - 0x4b;
+   n = number(script.subarray(i, i + wide));
+   i += wide;
+  } else if (op > 0x4d) return null;
+  if (n < 0) {
+   out.push(Uint8Array.of(n === -1 ? 0x81 : op - 0x50));
+   continue;
+  }
+  if (i + n > script.length) return null;
+  out.push(script.subarray(i, (i += n)));
+ }
+ return out;
+}
+function readInscription(txs) {
+ const [first, ...rest] = Array.isArray(txs) ? txs : [txs];
+ let list = pushes(first.inputs[0].script);
+ if (!list || !list[0] || text(list[0]) !== 'ord' || list.length < 4) return null;
+ if (text(list[1]).includes('/')) return { type: text(list[1]), body: list[3], left: 0 };
+ let left = number(list[1]);
+ const type = text(list[2]);
+ const body = [];
+ list = list.slice(3);
+ let before = first;
+ for (;;) {
+  let at = 0;
+  while (left && at + 1 < list.length && list[at].length < 5 && number(list[at]) === left - 1) {
+   body.push(list[at + 1]);
+   left--;
+   at += 2;
+  }
+  const next = rest.shift();
+  if (!left || !next) break;
+  if (!next.inputs[0] || next.inputs[0].txid !== before.id) break;
+  list = pushes(next.inputs[0].script) ?? [];
+  before = next;
+ }
+ return { type, body: join(body), left };
+}
+const P = 2n ** 256n - 2n ** 32n - 977n;
+const N = 0xfffffffffffffffffffffffffffffffebaaedce6af48a03bbfd25e8cd0364141n;
+const G = [
+ 0x79be667ef9dcbbac55a06295ce870b07029bfcdb2dce28d959f2815b16f81798n,
+ 0x483ada7726a3c4655da4fbfc0e1108a8fd17b448a68554199c47d08ffb10d4b8n,
+];
+const mod = (a, m) => ((a % m) + m) % m;
+function inverse(a, m) {
+ let [r0, r1, s0, s1] = [mod(a, m), m, 1n, 0n];
+ while (r1) {
+  const q = r0 / r1;
+  [r0, r1, s0, s1] = [r1, r0 - q * r1, s1, s0 - q * s1];
+ }
+ return mod(s0, m);
+}
+function power(a, e) {
+ let out = 1n;
+ for (; e; e >>= 1n, a = (a * a) % P) if (e & 1n) out = (out * a) % P;
+ return out;
+}
+function add(p, q) {
+ if (!p || !q) return p ?? q;
+ if (p[0] === q[0] && mod(p[1] + q[1], P) === 0n) return null;
+ const slope = p[0] === q[0] ? 3n * p[0] * p[0] * inverse(2n * p[1], P) : (q[1] - p[1]) * inverse(q[0] - p[0], P);
+ const x = mod(slope * slope - p[0] - q[0], P);
+ return [x, mod(slope * (p[0] - x) - p[1], P)];
+}
+function times(p, k) {
+ let out = null;
+ for (; k; k >>= 1n, p = add(p, p)) if (k & 1n) out = add(out, p);
+ return out;
+}
+function pointOf(key) {
+ const x = big(key.subarray(1, 33));
+ if (x >= P) return null;
+ const square = mod(x * x * x + 7n, P);
+ if (key.length === 65) {
+  const y = big(key.subarray(33));
+  return key[0] === 4 && (y * y) % P === square ? [x, y] : null;
+ }
+ let y = power(square, (P + 1n) / 4n);
+ if ((key[0] !== 2 && key[0] !== 3) || (y * y) % P !== square) return null;
+ if (Number(y & 1n) !== (key[0] & 1)) y = P - y;
+ return [x, y];
+}
+function signedBy(key, hash, der) {
+ if (der[0] !== 0x30 || der[2] !== 0x02 || der[4 + der[3]] !== 0x02) return false;
+ const r = big(der.subarray(4, 4 + der[3]));
+ const s = big(der.subarray(6 + der[3], 6 + der[3] + der[5 + der[3]]));
+ const point = pointOf(key);
+ if (!point || r <= 0n || r >= N || s <= 0n || s >= N) return false;
+ const w = inverse(s, N);
+ const sum = add(times(G, mod(big(hash) * w, N)), times(point, mod(r * w, N)));
+ return Boolean(sum) && mod(sum[0], N) === r;
+}
+function signedHash(tx, code) {
+ const size = (n) => (n < 0xfd ? Uint8Array.of(n) : Uint8Array.of(0xfd, n & 255, n >> 8));
+ return hash256(join([
+  tx.version,
+  size(tx.inputs.length),
+  ...tx.inputs.flatMap((i, at) => [i.prev, i.index, ...(at ? [size(0)] : [size(code.length), code]), i.sequence]),
+  size(tx.outputs.length),
+  ...tx.outputs.flatMap((o) => [o.value, size(o.script.length), o.script]),
+  tx.locktime,
+  Uint8Array.of(1, 0, 0, 0),
+ ]));
+}
+function committedLock(key, data) {
+ const literal = (p) => {
+  if (!p.length) return Uint8Array.of(0);
+  if (p.length === 1 && p[0] >= 1 && p[0] <= 16) return Uint8Array.of(0x50 + p[0]);
+  if (p.length === 1 && p[0] === 0x81) return Uint8Array.of(0x4f);
+  return join([Uint8Array.of(p.length), p]);
+ };
+ const checks = [...data].reverse().map((p) =>
+  p.length <= 20 ? join([literal(p), Uint8Array.of(0x88)]) : join([Uint8Array.of(0xa9, 20), hash160(p), Uint8Array.of(0x88)]));
+ return join([Uint8Array.of(key.length), key, Uint8Array.of(0xad), ...checks, Uint8Array.of(0x51)]);
+}
+function checkRecordWriter(reveal, commit, address) {
+ const no = { signed: false, bound: false };
+ const [input] = reveal.inputs;
+ const list = pushes(input.script);
+ if (!list || list.length < 3 || commit.id !== input.txid) return no;
+ const lock = list.at(-1);
+ const signature = list.at(-2);
+ const size = lock[0];
+ if ((size !== 33 && size !== 65) || lock[size + 1] !== 0xad || signature.at(-1) !== 1) return no;
+ const key = lock.subarray(1, size + 1);
+ if (addressOf(hash160(key)) !== address) return no;
+ const paid = commit.outputs[input.vout]?.script;
+ if (!same(paid, join([Uint8Array.of(0xa9, 20), hash160(lock), Uint8Array.of(0x87)]))) return no;
+ if (!signedBy(key, signedHash(reveal, lock), signature.subarray(0, -1))) return no;
+ return { signed: true, bound: same(lock, committedLock(key, list.slice(0, -2))) };
+}
+const paysAddress = (tx, vout, address) => {
+ const script = tx.outputs[vout]?.script;
+ return Boolean(script) && script.length === 25 && toHex(script.subarray(0, 3)) === '76a914' &&
+  toHex(script.subarray(23)) === '88ac' && addressOf(script.subarray(3, 23)) === address;
+};
+function dnsBody(source) {
+ for (const json of [source, source.replaceAll(',}', '}').replaceAll(',]', ']')]) {
+  try {
+   const v = JSON.parse(json);
+   if (!v || typeof v !== 'object' || String(v.p).toLowerCase() !== 'dns') return null;
+   return v.config && typeof v.config === 'object' && !Array.isArray(v.config) ? { ...v.config, ...v } : v;
+  } catch {
+  }
+ }
+ return null;
+}
+function claimsName(source, name) {
+ const lower = (s) => String(s ?? '').trim().replace(/[A-Z]/g, (c) => c.toLowerCase());
+ const body = dnsBody(source);
+ if (body) return /^reg(ister)?$/i.test(String(body.op)) && lower(body.name) === name;
+ return lower(source.trim().split(/\s/)[0]) === name;
+}
+const DEFAULTS = {
+ index: ['https://doginals.lol/api/indexer/api/dns/name/{name}'],
+ tx: ['https://doginals.lol/api/indexer/api/tx/{txid}/raw', 'https://api.blockcypher.com/v1/doge/main/txs/{txid}?includeHex=true&limit=1'],
+ next: ['https://doginals.lol/api/indexer/api/tx/{txid}/parts', 'https://api.blockcypher.com/v1/doge/main/txs/{txid}?limit=1'],
+ content: ['https://doginals.lol/content/{id}'],
+};
+const INSCRIPTION_ID = /^[0-9a-f]{64}i\d+$/;
+const WAIT = 20_000;
+const MOST_PARTS = 60;
+const words = (bytes) => new TextDecoder().decode(bytes);
+const hostOf = (url) => url.split('/')[2] ?? url;
+function makeReader(sources, get) {
+ const kept = new Map();
+ const once = (key, make) => {
+  if (!kept.has(key)) {
+   const p = make();
+   kept.set(key, p);
+   p.catch(() => kept.delete(key));
+  }
+  return kept.get(key);
+ };
+ const ask = async (url) => {
+  const stop = new AbortController();
+  const timer = setTimeout(() => stop.abort(), WAIT);
+  try {
+   return await get(url, { signal: stop.signal, credentials: 'omit', referrerPolicy: 'no-referrer' });
+  } finally {
+   clearTimeout(timer);
+  }
+ };
+ const tx = (txid) => once(`tx ${txid}`, async () => {
+  for (const url of sources.tx) {
+   try {
+    const res = await ask(url.replace('{txid}', txid));
+    if (!res.ok) continue;
+    const body = await res.text();
+    const found = readTx(body.trim().startsWith('{') ? JSON.parse(body).hex : body.trim());
+    if (found.id === txid) return found;
+   } catch {
+   }
+  }
+  throw new Error(`Nobody asked has transaction ${txid.slice(0, 8)}…`);
+ });
+ const file = (id) => once(`file ${id}`, async () => {
+  let first = null;
+  if (id.endsWith('i0')) first = await tx(id.slice(0, 64)).then(readInscription, () => null);
+  if (first && !first.left) return { id, type: first.type, bytes: first.body, checked: 'all' };
+  for (const url of sources.content) {
+   try {
+    const res = await ask(url.replace('{id}', id));
+    if (!res.ok) continue;
+    const bytes = new Uint8Array(await res.arrayBuffer());
+    if (first && !first.body.every((b, i) => b === bytes[i])) continue;
+    return { id, type: first?.type || res.headers.get('content-type') || '', bytes, checked: first ? 'start' : 'no' };
+   } catch {
+   }
+  }
+  throw new Error(`Nobody asked has the file ${id.slice(0, 8)}…`);
+ });
+ const after = async (txid, first) => {
+  for (const url of sources.next) {
+   for (const about of new Set([first, txid])) {
+    try {
+     const said = await once(`next ${url} ${about}`, async () => {
+      const res = await ask(url.replace('{txid}', about));
+      if (!res.ok) throw new Error('no answer');
+      return res.json();
+     });
+     const next = said.txids ? said.txids[said.txids.indexOf(txid) + 1]
+      : about !== txid ? null
+      : said.outputs ? said.outputs[0]?.spent_by : said.txid;
+     if (/^[0-9a-f]{64}$/.test(next ?? '') && next !== txid) return next;
+     if (said.txids) break;
+    } catch {
+    }
+   }
+  }
+  return null;
+ };
+ const proveWhole = (id) => once(`whole ${id}`, async () => {
+  const f = await file(id);
+  const parts = [await tx(id.slice(0, 64))];
+  for (;;) {
+   const read = readInscription(parts);
+   if (!read.left) {
+    const ok = read.body.length === f.bytes.length && read.body.every((b, i) => b === f.bytes[i]);
+    f.checked = ok ? 'all' : 'wrong';
+    return ok;
+   }
+   const next = parts.length < MOST_PARTS && (await after(parts.at(-1).id, parts[0].id));
+   if (!next) throw new Error('The rest of the file could not be followed.');
+   parts.push(await tx(next));
+   if (readInscription(parts).left === read.left) throw new Error('The rest of the file could not be followed.');
+  }
+ });
+ const isText = (type) => /json|text\/plain/i.test(type);
+ const content = async (id) => {
+  const f = await file(id);
+  return isText(f.type) && f.bytes.length < 800_000 ? words(f.bytes) : null;
+ };
+ const answers = (name) => once(`name ${name}`, async () => {
+  const all = await Promise.all(sources.index.map(async (url) => {
+   try {
+    const res = await ask(url.replace('{name}', encodeURIComponent(name)));
+    if (res.status === 404) return { from: hostOf(url), record: null };
+    if (!res.ok) return null;
+    const body = await res.json();
+    const r = 'record' in body ? body.record : body;
+    if (!r) return { from: hostOf(url), record: null };
+    return {
+     from: hostOf(url),
+     record: { name: r.name, claim: r.inscription_id, owner: r.owner, satpoint: r.satpoint, config: r.config_inscription_id ?? null, records: r.records ?? {} },
+    };
+   } catch {
+    return null;
+   }
+  }));
+  const said = all.filter(Boolean);
+  if (!said.length) throw new Error('None of the indexes answered. Check your connection, or add another index under “Where to ask”.');
+  return said;
+ });
+ return { tx, file, proveWhole, content, answers };
+}
+function disagreement(said) {
+ const key = ({ record: r }) => (r ? [r.claim, r.owner, r.config, r.records.site ?? '', r.records.url ?? ''].join(' ') : 'nobody');
+ return said.some((s) => key(s) !== key(said[0]));
+}
+async function proveName(name, record, reader) {
+ const lines = [];
+ const { claim, owner, satpoint, config, records } = record;
+ if (!INSCRIPTION_ID.test(claim) || !owner) return [{ ok: false, text: 'The index did not say which inscription is the name.' }];
+ try {
+  const file = await reader.file(claim);
+  const ok = claimsName(words(file.bytes), name);
+  lines.push({ ok: ok && file.checked === 'all' ? true : ok ? null : false, text: !ok ? `That inscription does not claim ${name}.` : file.checked === 'all' ? `The inscription that claims ${name} is real.` : `The claim of ${name} could not be checked against the chain.` });
+ } catch (e) {
+  lines.push({ ok: null, text: `The claim could not be checked. ${e.message}` });
+ }
+ try {
+  const [txid, vout] = String(satpoint).split(':');
+  const paid = paysAddress(await reader.tx(txid), Number(vout), owner);
+  lines.push({ ok: paid, text: paid ? `The coin that carries it belongs to ${owner}.` : 'The coin that carries it belongs to somebody else.' });
+ } catch (e) {
+  lines.push({ ok: null, text: `The holder could not be checked. ${e.message}` });
+ }
+ const shown = records.url || records.site;
+ if (!shown) return lines;
+ if (!config) return [...lines, { ok: null, text: 'The index did not say which record sets the site.' }];
+ try {
+  const reveal = await reader.tx(config.slice(0, 64));
+  const signed = checkRecordWriter(reveal, await reader.tx(reveal.inputs[0].txid), owner);
+  const body = dnsBody(words(readInscription(reveal)?.body ?? new Uint8Array()));
+  if (!signed.signed || !body || String(body.name).toLowerCase() !== name) {
+   return [...lines, { ok: false, text: 'The holder’s key did not sign this record.' }];
+  }
+  const site = [body.site, body.relay, body.insc, body.html].find((v) => typeof v === 'string');
+  const own = site === undefined && parseSiteMap(JSON.stringify(body)) ? config : undefined;
+  const setsIt = records.url ? (body.url ?? body.website) !== undefined : (site ?? own)?.trim().toLowerCase() === records.site;
+  if (!setsIt) lines.push({ ok: null, text: 'The holder signed the newest record, but an older one set the site.' });
+  else if (signed.bound) lines.push({ ok: true, text: 'The holder’s key signed the record that sets this site, every byte of it.' });
+  else lines.push({ ok: true, text: 'The holder’s key signed the record that sets this site. It uses the older lock, so its wording rests on that transaction being in a block.' });
+ } catch (e) {
+  lines.push({ ok: null, text: `The record could not be checked. ${e.message}` });
+ }
+ return lines;
+}
+function parseAddress(typed) {
+ const m = /^(?:[a-z][a-z0-9+.-]*:\/\/)?([^/?#\s]+)([^?#]*)/i.exec(typed.trim());
+ if (!m || !m[1].includes('.')) return null;
+ let path = m[2] || '/';
+ try {
+  path = decodeURIComponent(path);
+ } catch {
+ }
+ return { name: m[1].toLowerCase(), path };
+}
+const TYPES = { css: 'text/css', js: 'text/javascript', mjs: 'text/javascript', svg: 'image/svg+xml' };
+const INSCRIBED = /^(?:https?:\/\/[^/]+)?\/content\/([0-9a-f]{64}i\d+)\/?$/i;
+async function packPage(html, path, { fileAt, reader, contentHost, used, parse }) {
+ const host = contentHost.replace(/\{id\}.*$/, '');
+ const doc = parse(html.replace(/(["'`(=])\/content\/(?=[0-9a-f]{64}i\d)/gi, `$1${host}`));
+ const base = new URL(path, 'http://site');
+ const target = (ref, from = base) => {
+  if (!ref || /^(#|data:|blob:|mailto:|javascript:)/i.test(ref)) return null;
+  const inscribed = INSCRIBED.exec(ref);
+  if (inscribed) return { id: inscribed[1].toLowerCase() };
+  const url = new URL(ref, from);
+  if (url.host !== 'site') return null;
+  let at = url.pathname;
+  try {
+   at = decodeURIComponent(at);
+  } catch {
+  }
+  return { path: at, hash: url.hash };
+ };
+ const load = async (ref, from) => {
+  const t = target(ref, from);
+  const id = t && (t.id ?? (await fileAt(t.path)));
+  if (!id) return null;
+  const f = await reader.file(id);
+  used.set(id, f);
+  return { ...f, at: t.path, type: f.type || TYPES[(t.path ?? '').split('.').pop()] || 'application/octet-stream' };
+ };
+ const dataUrl = (type, bytes) => {
+  let s = '';
+  for (let i = 0; i < bytes.length; i += 8192) s += String.fromCharCode(...bytes.subarray(i, i + 8192));
+  return `data:${type.replace(/\s/g, '')};base64,${btoa(s)}`;
+ };
+ const packCss = async (css, from) => {
+  const refs = [...new Set([...css.matchAll(/url\(\s*(['"]?)([^'")]+)\1\s*\)/g)].map((m) => m[2]))];
+  for (const ref of refs) {
+   const f = await load(ref, from).catch(() => null);
+   if (f) css = css.replaceAll(ref, dataUrl(f.type, f.bytes));
+  }
+  return css;
+ };
+ const jobs = [];
+ for (const [select, attr] of [['img,script,audio,video,source,embed,track,input', 'src'], ['link', 'href'], ['video', 'poster'], ['image', 'href']]) {
+  for (const el of doc.querySelectorAll(select)) {
+   const ref = el.getAttribute(attr);
+   if (!ref) continue;
+   jobs.push(load(ref).then(async (f) => {
+    if (!f) return;
+    if (select === 'link' && /stylesheet/i.test(el.getAttribute('rel') ?? '')) {
+     const css = await packCss(words(f.bytes), f.at ? new URL(f.at, base) : base);
+     el.setAttribute(attr, dataUrl('text/css;charset=utf-8', new TextEncoder().encode(css)));
+    } else el.setAttribute(attr, dataUrl(f.type, f.bytes));
+    el.removeAttribute('srcset');
+    el.removeAttribute('integrity');
+    el.removeAttribute('crossorigin');
+   }).catch(() => undefined));
+  }
+ }
+ for (const el of doc.querySelectorAll('style')) jobs.push(packCss(el.textContent, base).then((css) => (el.textContent = css)));
+ await Promise.all(jobs);
+ for (const a of doc.querySelectorAll('a[href]')) {
+  const t = target(a.getAttribute('href'));
+  if (t?.path) a.setAttribute('data-doge-open', t.path);
+  else if (/^https?:/i.test(a.getAttribute('href'))) {
+   a.setAttribute('target', '_blank');
+   a.setAttribute('rel', 'noopener noreferrer');
+  }
+ }
+ const rules = `default-src 'none'; script-src 'unsafe-inline' 'unsafe-eval' data: blob: ${host}; style-src 'unsafe-inline' data: ${host}; img-src data: blob: ${host}; media-src data: blob: ${host}; font-src data: ${host}; connect-src data: blob: ${host}; frame-src data: ${host}; worker-src blob: data:; form-action 'none'; base-uri 'none'`;
+ const links = `addEventListener('click',e=>{const a=e.target.closest&&e.target.closest('[data-doge-open]');if(a){e.preventDefault();parent.postMessage({dogeOpen:a.getAttribute('data-doge-open')},'*')}})`;
+ const usesHost = doc.documentElement.outerHTML.includes(host);
+ return {
+  html: `<!doctype html><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="${rules}"><script>${links}<\/script>${doc.documentElement.outerHTML}`,
+  usesHost,
+ };
+}
+async function openAddress(address, reader, choose = 0) {
+ const said = await reader.answers(address.name);
+ if (!choose && disagreement(said)) return { kind: 'disagree', name: address.name, said };
+ const pick = Math.max(0, choose - 1);
+ const known = new Map([[address.name, said[pick]]]);
+ const records = async (name) => {
+  if (!known.has(name)) {
+   const other = await reader.answers(name);
+   known.set(name, disagreement(other) ? { record: null } : other[0]);
+  }
+  const { record } = known.get(name);
+  if (!record) return null;
+  const { url, site, cname, ...rest } = record.records;
+  return { ...rest, ...(url && { url }), ...(site && { site }), ...(cname && { cname }), owner: record.owner };
+ };
+ const shown = await openName(address.name, address.path, { records, content: reader.content });
+ const proofs = [];
+ for (const name of new Set([shown.name, shown.from ?? shown.name])) {
+  const { record } = known.get(name);
+  if (record) proofs.push({ name, lines: await proveName(name, record, reader) });
+ }
+ const site = known.get(shown.from)?.record?.records.site;
+ return { ...shown, said, proofs, site, wrong: proofs.some((p) => p.lines.some((l) => l.ok === false)) };
+}
+async function siteFiles(site, reader) {
+ const source = await reader.content(site);
+ const map = source === null ? null : parseSiteMap(source);
+ return (path) => (map ? findFile(map, path, reader.content) : null);
+}
+
+const $ = (id) => document.getElementById(id);
+const SELF = `<!doctype html>\n${document.documentElement.outerHTML}`;
+const KEY = 'doge-browser-sources';
+let sources = structuredClone(DEFAULTS);
+try {
+ sources = { ...sources, ...JSON.parse(localStorage.getItem(KEY) ?? '{}') };
+} catch {
+}
+let reader = makeReader(sources, (...a) => fetch(...a));
+function fillSources() {
+ for (const kind of ['index', 'tx', 'next', 'content']) $(`ask-${kind}`).value = sources[kind].join('\n');
+}
+function applySources(next) {
+ sources = next;
+ reader = makeReader(sources, (...a) => fetch(...a));
+ try {
+  localStorage.setItem(KEY, JSON.stringify(sources));
+ } catch {
+ }
+ fillSources();
+ $('ask-note').textContent = 'Saved.';
+ void go();
+}
+$('ask-save').onclick = () => {
+ const next = {};
+ for (const [kind, hole] of [['index', '{name}'], ['tx', '{txid}'], ['next', '{txid}'], ['content', '{id}']]) {
+  next[kind] = $(`ask-${kind}`).value.split('\n').map((l) => l.trim()).filter(Boolean);
+  const bad = next[kind].find((l) => !/^https?:\/\/[^\s"'<>;]+$/.test(l) || !l.includes(hole));
+  if (bad || !next[kind].length) {
+   $('ask-note').textContent = `Each line needs to be a web address with ${hole} in it.`;
+   return;
+  }
+ }
+ applySources(next);
+};
+$('ask-reset').onclick = () => applySources(structuredClone(DEFAULTS));
+const el = (tag, text, className) => Object.assign(document.createElement(tag), { textContent: text ?? '', className: className ?? '' });
+function show(node) {
+ $('stage').replaceChildren(node);
+}
+function message(title, ...rest) {
+ const box = el('div', '', 'message');
+ box.append(el('h1', title), ...rest.map((r) => (typeof r === 'string' ? el('p', r) : r)));
+ show(box);
+}
+function frame(html, name) {
+ const f = document.createElement('iframe');
+ f.setAttribute('sandbox', 'allow-scripts allow-popups allow-popups-to-escape-sandbox');
+ f.referrerPolicy = 'no-referrer';
+ f.title = name;
+ f.srcdoc = html;
+ show(f);
+}
+function plainPage(file) {
+ const url = URL.createObjectURL(new Blob([file.bytes], { type: file.type.split(';')[0] }));
+ const kind = file.type.split('/')[0];
+ if (kind === 'image' || kind === 'video' || kind === 'audio') {
+  const media = document.createElement(kind === 'image' ? 'img' : kind);
+  media.src = url;
+  media.controls = true;
+  media.className = 'media';
+  if (/pixel|png|gif|webp/i.test(file.type)) media.style.imageRendering = 'auto';
+  return show(media);
+ }
+ if (kind === 'text' || /json/i.test(file.type)) return show(el('pre', new TextDecoder().decode(file.bytes)));
+ const a = el('a', 'Save the file');
+ a.href = url;
+ a.download = 'file';
+ message('This page is a file your browser can’t show', a);
+}
+const MARK = { true: ['✓', 'Proved'], null: ['–', 'Not checked'], false: ['✕', 'Wrong'] };
+function filesLine(files) {
+ const count = (state) => files.filter((f) => f.checked === state).length;
+ const [all, wrong, start] = [count('all'), count('wrong'), count('start')];
+ if (wrong) return [false, 'A file does not match the chain. The host sent something else.'];
+ if (all === files.length) return [true, `${all === 1 ? 'The file on this page is' : `All ${all} files on this page are`} exactly what the chain holds.`];
+ const rest = files.length - all;
+ const why = start === rest ? 'too big for one transaction, so only the start is checked so far' : 'not checked against the chain';
+ return [null, `${all ? `${all} of ${files.length} files are proved. ` : ''}${rest === 1 ? 'One file is' : `${rest} files are`} ${why}.`];
+}
+function report(result, used, usesHost) {
+ const list = $('proof');
+ list.replaceChildren();
+ const states = [];
+ const line = (ok, text) => {
+  const li = el('li', '', `is-${ok}`);
+  const mark = el('span', MARK[ok][0], 'mark');
+  mark.setAttribute('aria-label', MARK[ok][1]);
+  li.append(mark, el('span', text));
+  list.append(li);
+  states.push(ok);
+ };
+ for (const { name, lines } of result.proofs ?? []) {
+  if (result.proofs.length > 1) list.append(el('li', name, 'who'));
+  for (const l of lines) line(l.ok, l.text);
+ }
+ const files = [...used.values()];
+ if (files.length) line(...filesLine(files));
+ if (usesHost) line(null, 'This page loads more inscriptions by itself. Those come from the content host and are not checked.');
+ const hosts = [...new Set((result.said ?? []).map((s) => s.from))];
+ if (hosts.length > 1) line(true, `${hosts.length} indexes agree: ${hosts.join(', ')}.`);
+ else if (hosts.length) {
+  line(null, `Only one index was asked: ${hosts[0]}. It can’t forge the holder’s signature, but it could hide an earlier claim of this name or a newer record. Add an index run by somebody else to catch that.`);
+ }
+ const wrong = states.includes(false);
+ const badge = $('badge');
+ badge.className = wrong ? 'wrong' : states.slice(0, hosts.length === 1 ? -1 : undefined).every((s) => s === true) ? 'good' : 'part';
+ badge.textContent = { wrong: 'Stopped', good: hosts.length === 1 ? 'Checked, one index asked' : 'Checked', part: 'Partly checked' }[badge.className];
+ badge.hidden = !states.length;
+}
+let turn = 0;
+let chosen = 0;
+async function go() {
+ const mine = ++turn;
+ let typed = location.hash.slice(1);
+ try {
+  typed = decodeURIComponent(typed);
+ } catch {
+ }
+ $('address').value = typed;
+ $('badge').hidden = true;
+ $('via').textContent = '';
+ $('proof').replaceChildren();
+ $('home').hidden = Boolean(typed);
+ $('stage').hidden = !typed;
+ document.title = typed || 'Doge browser';
+ if (!typed) return;
+ const address = parseAddress(typed);
+ if (!address) return message('That is not a Doge name', 'A name has a dot in it, like wizard.dog.');
+ message(`Opening ${address.name}…`);
+ try {
+  const result = await openAddress(address, reader, chosen);
+  if (mine !== turn) return;
+  if (result.kind === 'disagree') return askWhich(result);
+  if (result.wrong) {
+   report(result, new Map());
+   $('panel').open = true;
+   return message('Stopped: this does not add up', 'What the index said about this name does not match the chain, so its site is not shown. The list says what was wrong.');
+  }
+  await draw(address, result, mine);
+ } catch (e) {
+  if (mine === turn) message('That did not open', e.message);
+ }
+}
+function askWhich({ name, said }) {
+ const picks = said.map((s, i) => {
+  const b = el('button', `Open what ${s.from} says`);
+  b.onclick = () => {
+   chosen = i + 1;
+   void go().finally(() => (chosen = 0));
+  };
+  const box = el('div', '', 'pick');
+  box.append(el('strong', s.from), el('p', s.record ? `Held by ${s.record.owner}, claimed in ${s.record.claim.slice(0, 12)}…` : 'Says nobody holds it.'), b);
+  return box;
+ });
+ message(`The indexes disagree about ${name}`, 'One of them is behind, or is hiding something. The earliest valid claim is the real one.', ...picks);
+}
+async function draw(address, result, mine) {
+ const used = new Map();
+ if (result.from && result.from !== result.name) $('via').textContent = `The site belongs to ${result.from}`;
+ if (result.kind === 'unregistered') {
+  report(result, used);
+  return message(`Nobody holds ${result.name}`, 'It is free to claim.');
+ }
+ if (result.kind === 'link') {
+  report(result, used);
+  const a = el('a', `Continue to ${result.url}`);
+  a.href = result.url;
+  a.target = '_blank';
+  a.rel = 'noopener noreferrer';
+  return message(`${result.name} points to an ordinary website`, 'That site is not on the chain, so nothing on it can be checked here.', a);
+ }
+ if (result.kind === 'profile') {
+  report(result, used);
+  const { records: r } = result;
+  return message(result.name, r.content || 'This name has no site yet.', `Held by ${r.owner}`);
+ }
+ const id = result.id;
+ if (!id) {
+  report(result, used);
+  return message('This site has no such page', address.path);
+ }
+ const file = await reader.file(id);
+ used.set(id, file);
+ let usesHost = false;
+ let paint = () => plainPage(file);
+ if (/html/i.test(file.type)) {
+  const page = await packPage(new TextDecoder().decode(file.bytes), address.path, {
+   fileAt: await siteFiles(result.site, reader),
+   reader,
+   contentHost: sources.content[0],
+   used,
+   parse: (html) => new DOMParser().parseFromString(html, 'text/html'),
+  });
+  usesHost = page.usesHost;
+  paint = () => frame(page.html, address.name);
+ }
+ if (mine !== turn) return;
+ report(result, used, usesHost);
+ paint();
+ for (const [big, f] of used) {
+  if (f.checked !== 'start') continue;
+  const fine = await reader.proveWhole(big).catch(() => null);
+  if (mine !== turn) return;
+  if (fine === null) continue;
+  report(result, used, usesHost);
+  if (!fine) {
+   $('panel').open = true;
+   return message('Stopped: a file does not match the chain', 'The host sent a different file from the one inscribed, so this page was closed.');
+  }
+ }
+}
+addEventListener('message', (e) => {
+ const open = $('stage').querySelector('iframe');
+ const at = parseAddress($('address').value);
+ if (!open || e.source !== open.contentWindow || !at || typeof e.data?.dogeOpen !== 'string') return;
+ location.hash = at.name + encodeURI(e.data.dogeOpen);
+});
+addEventListener('hashchange', () => void go());
+$('bar').onsubmit = (e) => {
+ e.preventDefault();
+ const typed = $('address').value.trim();
+ if (decodeURIComponent(location.hash.slice(1)) === typed) void go();
+ else location.hash = typed;
+};
+$('back').onclick = () => history.back();
+$('forward').onclick = () => history.forward();
+for (const b of document.querySelectorAll('[data-try]')) b.onclick = () => (location.hash = b.dataset.try);
+$('save').onclick = () => {
+ const url = URL.createObjectURL(new Blob([SELF], { type: 'text/html' }));
+ Object.assign(document.createElement('a'), { href: url, download: 'doge-browser.html' }).click();
+ setTimeout(() => URL.revokeObjectURL(url), 1000);
+};
+fillSources();
+void go();
+</script>
+</body>
+</html>

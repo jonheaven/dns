@@ -1,6 +1,6 @@
 # DNS — Dogecoin Names System
 
-**Version:** v1.6 — what a name opens, step by step; only the holder's signature writes records  
+**Version:** v1.7 — a site can build on another one; what a name opens, step by step; only the holder's signature writes records  
 **Ordering:** commit-first (§5.7) — one rule, no activation height  
 **Status:** Live — names on chain since February 2023; registration carrier is normative  
 **Last Updated:** 2026-12-25  
@@ -397,7 +397,34 @@ A site map is a JSON inscription with a `map` object: which inscription answers 
 
 **Lookup.** For `/`: `map["/"]`, then the path in the body’s optional `entry` string (a missing leading `/` is added), then `/index.html`. For any other path: the exact path, the path without a trailing `/`, that plus `.html`, that plus `/index.html`. Otherwise not found.
 
-`vectors/conformance.json` has these lookups as `site_lookups`.
+**Folders.** A key that ends in `/*` is a folder, and its value is another inscription with a map. A path that the map does not answer by the lookup above is answered by the **longest** folder it is in: the reader takes the folder’s name off the path and looks the rest up in that map, by these same rules.
+
+```json
+{
+  "p": "dns",
+  "op": "config",
+  "name": "jon.doge",
+  "map": {
+    "/about.html": "<the new page>",
+    "/games/*": "<a map of its own>",
+    "/*": "<the map you had before>"
+  }
+}
+```
+
+- **Pay only for what changed.** `"/*"` pointing at the last map keeps every page it has. This config replaces one page of a site of any size, in one small inscription.
+- **Share files.** Many sites can use one folder of pictures, fonts or code that is already on chain.
+- `/games` and `/games/` are both the front page of `/games/*`.
+- The longest folder decides alone. When its map has no such page, the page is not found, so a new folder fully replaces an old one.
+- A folder whose inscription has no valid map is one page that answers every path in it, the way a `site` without a map is one page.
+- A reader opens at most **8** maps for one path, counting the first. Past that the path is not found. Maps cannot loop: an id is the hash of its transaction, so an inscription can only name ones made before it.
+- To take a page away, publish a map that does not use `/*`.
+
+Indexers do nothing for folders. `"/games/*"` is a valid key like any other, and an indexer that knows only the rules before v1.7 stores the same records.
+
+**The site’s own error page.** When a path is not found, the answer to `/404` is shown in its place, if the site has one. A gateway sends it with status 404.
+
+`vectors/conformance.json` has these lookups as `site_lookups` and `site_folders`.
 
 An inscription never changes, so a map is one finished version of a site. Changing a page is a new inscription and a new map. Going back is pointing `site` at the old map. After a sale the `site` record resets like every other (§5.3); the buyer may point at the old map again.
 
@@ -441,7 +468,7 @@ Keeping the site in the name’s own records also means one answer to each quest
 | --- | --- |
 | `name`, `map`, `entry` | Read as they are (§7.1) |
 | `v`, `sha256`, any other key | Ignored by indexers, free for the tool’s own use. An inscription id already fixes the bytes of a file |
-| `mount` (another manifest under a path) | Not read. List those files in `map`; it can name any inscription |
+| `mount` (another manifest under a path) | A folder: `"/lib/*": "<id of a map>"` (§7.1) |
 | “Adopt the old site” after a sale | `{"p":"dns","op":"config","name":"jon.doge","site":"<id of the old map>"}` |
 | Pages as text inside the record | Inscribe each page and list it in `map` |
 
@@ -458,7 +485,7 @@ Every browser, gateway and wallet that opens a name does this, in order, so the 
 3. **Its alias.** When it has neither, and `cname` is another registered name of the same kind, use that name’s `url`, else its `site`.
 4. **Its own records.** Otherwise draw a page from them, or say the name has no site.
 
-**Why an alias.** A valuable name can stay in cold storage. Its holder signs once: `{"p":"dns","op":"config","name":"jon.doge","cname":"jonsite.doge"}`. From then on they update `jonsite.doge` from an everyday wallet. Whoever takes over that wallet can change the site, and cannot touch `jon.doge` or its payments.
+**Why an alias.** It lets somebody else run your site without holding your name. A valuable name can stay in cold storage. Its holder signs once: `{"p":"dns","op":"config","name":"jon.doge","cname":"jonsite.doge"}`. From then on they update `jonsite.doge` from an everyday wallet. Whoever takes over that wallet can change the site, and cannot touch `jon.doge` or its payments.
 
 **An alias lends its `url` or `site` and nothing else.**
 
@@ -619,6 +646,7 @@ Works on unminted names. Not an on-chain field. See [`rarity.md`](rarity.md)
 
 - **2026-12-25, no rule change.** §1 and §2 say how old the names are. The status said “launch draft” for names that have been on chain since February 2023. §7 says out loud that a `url` with no `http://` or `https://` is ignored, with a test case. §5.1 says why plain text is the normal mint. §11 now matches §7.3: no automatic redirect. The §5.2 example no longer names itself as its alias.
 
+- **v1.7 (2026-12-25).** §7.1: folders. A map can build on another map, so changing one page of a site is one small inscription, and sites can share files. A site can have its own error page at `/404`. New vectors `site_folders`; `reference/resolve.mjs` implements both. Nothing changes for indexers: the same bodies are valid and the same records are stored. A reader that knows only v1.6 still opens every page a map lists itself.
 - **v1.6 (2026-12-24).** §7.3: what a name opens, in order, the same in every client. It gives `cname` a defined meaning (it was a hint) and keeps payments out of it. `reference/resolve.mjs` implements it. Nothing changes for indexers: names, owners and stored records are the same.
 
 - **v1.5.1 (2026-12-24).** Clarifies; no new record and no new operation. §5.0: a DNS inscription counts only when its whole body is in one reveal transaction. The text already said not to split a name; replays never read split bodies, and dogex’s live indexer did. §5.2: unknown keys are ignored. §7.1: how a reader takes a map from a DNS body. New §7.2 for other tools, with the change from a site manifest to a config. `committed-envelope.md` and `bitwork.md`, which this text depends on, are now in this repo with their vectors.

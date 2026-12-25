@@ -15,6 +15,8 @@
 const ID = /^[0-9a-f]{64}i\d+$/i;
 const BAD_PATH = /[\p{White_Space}\p{Cc}?#\\]/u;
 const MAX_FILES = 2000;
+/** Site maps opened to answer one path, counting the first (spec §7.1 "Folders"). */
+const MAX_MAPS = 8;
 
 /** Only ASCII letters change case: `@Ðoge` and `@ðoge` are different handles. */
 const lower = (s) => s.replace(/[A-Z]/g, (c) => c.toLowerCase());
@@ -25,7 +27,7 @@ const isObject = (v) => Boolean(v) && typeof v === 'object' && !Array.isArray(v)
  *   { kind: 'unregistered', name }                 nobody holds the name
  *   { kind: 'link', name, from, url }              show where it goes, then let the visitor continue
  *   { kind: 'page', name, from, id }               show this inscription, sandboxed
- *   { kind: 'not-found', name, from, path }        the site has no such page
+ *   { kind: 'not-found', name, from, path, id }    the site has no such page; `id` is its own error page, or null
  *   { kind: 'profile', name, records }             no site: draw a page from the name's own records
  * `from` is the name the site belongs to. When it differs from `name`, show both.
  */
@@ -52,8 +54,9 @@ export async function openName(rawName, path, { records, content }) {
   const text = await content(site);
   const map = typeof text === 'string' ? parseSiteMap(text) : null;
   if (!map) return { kind: 'page', name, from, id: site };
-  const id = fileAt(map, path || '/');
-  return id ? { kind: 'page', name, from, id } : { kind: 'not-found', name, from, path };
+  const id = await findFile(map, path || '/', content);
+  if (id) return { kind: 'page', name, from, id };
+  return { kind: 'not-found', name, from, path, id: await findFile(map, '/404', content) };
 }
 
 /** The other name, when `cname` is a different name of the same kind. */
@@ -91,7 +94,7 @@ function siteMapFrom(body) {
   return { files, entry: entry && !entry.startsWith('/') ? `/${entry}` : entry };
 }
 
-function pathOk(path) {
+export function pathOk(path) {
   return (
     path.startsWith('/') &&
     new TextEncoder().encode(path).length <= 256 &&
@@ -100,10 +103,38 @@ function pathOk(path) {
   );
 }
 
-/** The inscription that answers a path, or null (spec §7.1 "Lookup"). Pass the path decoded, without ? or #. */
+/** The inscription this map itself lists for a path, or null (spec §7.1 "Lookup"). Folders are for `findFile`. */
 export function fileAt({ files, entry }, path) {
   const bare = path.replace(/\/+$/, '');
   const tries = bare ? [path, bare, `${bare}.html`, `${bare}/index.html`] : ['/', entry, '/index.html'];
-  for (const t of tries) if (t && files.has(t)) return files.get(t);
+  for (const t of tries) if (t && !t.endsWith('/*') && files.has(t)) return files.get(t);
   return null;
+}
+
+/** The longest folder a path is in, and the path inside it, or null (spec §7.1 "Folders"). */
+export function folderAt({ files }, path) {
+  let best = null;
+  for (const [key, id] of files) {
+    if (!key.endsWith('/*')) continue;
+    const folder = key.slice(0, -2);
+    if (path !== folder && !path.startsWith(`${folder}/`)) continue;
+    if (!best || folder.length > best.folder.length) best = { folder, id, path: path.slice(folder.length) || '/' };
+  }
+  return best;
+}
+
+/** The inscription that answers a path, folders included, or null. Pass the path decoded, without ? or #. */
+export async function findFile(map, path, content) {
+  for (let opened = 1; ; opened++) {
+    const id = fileAt(map, path);
+    if (id) return id;
+    const inside = folderAt(map, path);
+    if (!inside || opened === MAX_MAPS) return null;
+    const text = await content(inside.id);
+    const next = typeof text === 'string' ? parseSiteMap(text) : null;
+    // A folder that is one inscription, not a map, answers every path in it.
+    if (!next) return inside.id;
+    map = next;
+    path = inside.path;
+  }
 }

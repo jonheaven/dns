@@ -1,6 +1,6 @@
 {
   "protocol": "dns",
-  "version": "1.6",
+  "version": "1.7",
   "vectors": [
     {
       "id": "plain-jon",
@@ -761,6 +761,215 @@
         "/about": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaai0"
       },
       "path": "/",
+      "expect": null
+    }
+  ],
+  "site_folders_notes": "Folders (spec §7.1). 'site' is the map the lookup starts in and 'contents' is what each inscription holds; a case without its own uses 'site_folders_contents'. An id that is not in it holds something that is not a map. null = not found.",
+  "site_folders_contents": {
+    "1111111111111111111111111111111111111111111111111111111111111111i0": {
+      "map": {
+        "/about.html": "ddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddi0",
+        "/games/*": "3333333333333333333333333333333333333333333333333333333333333333i0",
+        "/app/*": "4444444444444444444444444444444444444444444444444444444444444444i0",
+        "/*": "2222222222222222222222222222222222222222222222222222222222222222i0"
+      }
+    },
+    "2222222222222222222222222222222222222222222222222222222222222222i0": {
+      "map": {
+        "/": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaai0",
+        "/about.html": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbi0",
+        "/art.html": "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccci0",
+        "/games/old.html": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbi0",
+        "/404.html": "ddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddi0"
+      }
+    },
+    "3333333333333333333333333333333333333333333333333333333333333333i0": {
+      "entry": "play.html",
+      "map": {
+        "/play.html": "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccci0",
+        "/chess/index.html": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbi0"
+      }
+    }
+  },
+  "site_folders": [
+    {
+      "id": "changed-page",
+      "site": "1111111111111111111111111111111111111111111111111111111111111111i0",
+      "path": "/about",
+      "expect": "ddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddi0"
+    },
+    {
+      "id": "page-kept-from-before",
+      "site": "1111111111111111111111111111111111111111111111111111111111111111i0",
+      "path": "/art",
+      "expect": "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccci0"
+    },
+    {
+      "id": "front-page-kept-from-before",
+      "site": "1111111111111111111111111111111111111111111111111111111111111111i0",
+      "path": "/",
+      "expect": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaai0"
+    },
+    {
+      "id": "folder-front-page",
+      "site": "1111111111111111111111111111111111111111111111111111111111111111i0",
+      "path": "/games",
+      "expect": "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccci0"
+    },
+    {
+      "id": "folder-front-page-with-slash",
+      "site": "1111111111111111111111111111111111111111111111111111111111111111i0",
+      "path": "/games/",
+      "expect": "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccci0"
+    },
+    {
+      "id": "inside-a-folder",
+      "site": "1111111111111111111111111111111111111111111111111111111111111111i0",
+      "path": "/games/chess",
+      "expect": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbi0"
+    },
+    {
+      "id": "longest-folder-decides-alone",
+      "site": "1111111111111111111111111111111111111111111111111111111111111111i0",
+      "path": "/games/old.html",
+      "expect": null
+    },
+    {
+      "id": "not-the-folder",
+      "site": "1111111111111111111111111111111111111111111111111111111111111111i0",
+      "path": "/gamesroom",
+      "expect": null
+    },
+    {
+      "id": "one-page-folder-answers-every-path",
+      "site": "1111111111111111111111111111111111111111111111111111111111111111i0",
+      "path": "/app/any/thing",
+      "expect": "4444444444444444444444444444444444444444444444444444444444444444i0"
+    },
+    {
+      "id": "the-key-itself-is-not-a-page",
+      "site": "1111111111111111111111111111111111111111111111111111111111111111i0",
+      "path": "/games/*",
+      "expect": null
+    },
+    {
+      "id": "nowhere",
+      "site": "1111111111111111111111111111111111111111111111111111111111111111i0",
+      "path": "/nope",
+      "expect": null
+    },
+    {
+      "id": "error-page",
+      "site": "1111111111111111111111111111111111111111111111111111111111111111i0",
+      "path": "/404",
+      "expect": "ddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddi0"
+    },
+    {
+      "id": "eighth-map-is-read",
+      "contents": {
+        "1111111111111111111111111111111111111111111111111111111111111111i0": {
+          "map": {
+            "/*": "2222222222222222222222222222222222222222222222222222222222222222i0"
+          }
+        },
+        "2222222222222222222222222222222222222222222222222222222222222222i0": {
+          "map": {
+            "/*": "3333333333333333333333333333333333333333333333333333333333333333i0"
+          }
+        },
+        "3333333333333333333333333333333333333333333333333333333333333333i0": {
+          "map": {
+            "/*": "4444444444444444444444444444444444444444444444444444444444444444i0"
+          }
+        },
+        "4444444444444444444444444444444444444444444444444444444444444444i0": {
+          "map": {
+            "/*": "5555555555555555555555555555555555555555555555555555555555555555i0"
+          }
+        },
+        "5555555555555555555555555555555555555555555555555555555555555555i0": {
+          "map": {
+            "/*": "6666666666666666666666666666666666666666666666666666666666666666i0"
+          }
+        },
+        "6666666666666666666666666666666666666666666666666666666666666666i0": {
+          "map": {
+            "/*": "7777777777777777777777777777777777777777777777777777777777777777i0"
+          }
+        },
+        "7777777777777777777777777777777777777777777777777777777777777777i0": {
+          "map": {
+            "/*": "8888888888888888888888888888888888888888888888888888888888888888i0"
+          }
+        },
+        "8888888888888888888888888888888888888888888888888888888888888888i0": {
+          "map": {
+            "/deep": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaai0",
+            "/*": "9999999999999999999999999999999999999999999999999999999999999999i0"
+          }
+        },
+        "9999999999999999999999999999999999999999999999999999999999999999i0": {
+          "map": {
+            "/deeper": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaai0"
+          }
+        }
+      },
+      "site": "1111111111111111111111111111111111111111111111111111111111111111i0",
+      "path": "/deep",
+      "expect": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaai0"
+    },
+    {
+      "id": "ninth-map-is-not",
+      "contents": {
+        "1111111111111111111111111111111111111111111111111111111111111111i0": {
+          "map": {
+            "/*": "2222222222222222222222222222222222222222222222222222222222222222i0"
+          }
+        },
+        "2222222222222222222222222222222222222222222222222222222222222222i0": {
+          "map": {
+            "/*": "3333333333333333333333333333333333333333333333333333333333333333i0"
+          }
+        },
+        "3333333333333333333333333333333333333333333333333333333333333333i0": {
+          "map": {
+            "/*": "4444444444444444444444444444444444444444444444444444444444444444i0"
+          }
+        },
+        "4444444444444444444444444444444444444444444444444444444444444444i0": {
+          "map": {
+            "/*": "5555555555555555555555555555555555555555555555555555555555555555i0"
+          }
+        },
+        "5555555555555555555555555555555555555555555555555555555555555555i0": {
+          "map": {
+            "/*": "6666666666666666666666666666666666666666666666666666666666666666i0"
+          }
+        },
+        "6666666666666666666666666666666666666666666666666666666666666666i0": {
+          "map": {
+            "/*": "7777777777777777777777777777777777777777777777777777777777777777i0"
+          }
+        },
+        "7777777777777777777777777777777777777777777777777777777777777777i0": {
+          "map": {
+            "/*": "8888888888888888888888888888888888888888888888888888888888888888i0"
+          }
+        },
+        "8888888888888888888888888888888888888888888888888888888888888888i0": {
+          "map": {
+            "/deep": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaai0",
+            "/*": "9999999999999999999999999999999999999999999999999999999999999999i0"
+          }
+        },
+        "9999999999999999999999999999999999999999999999999999999999999999i0": {
+          "map": {
+            "/deeper": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaai0"
+          }
+        }
+      },
+      "site": "1111111111111111111111111111111111111111111111111111111111111111i0",
+      "path": "/deeper",
       "expect": null
     }
   ],

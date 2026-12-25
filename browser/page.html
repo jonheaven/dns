@@ -1,0 +1,79 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Doge browser</title>
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#fbf8ef,#16140f);--panel:light-dark(#fff,#211e17);--ink:light-dark(#29241a,#f3ecdb);--soft:light-dark(#6d6455,#b0a68f);--line:light-dark(#e3dac4,#3a352a);--gold:light-dark(#a87407,#e8b93f);--good:light-dark(#2c7a3f,#7ccf8a);--bad:light-dark(#b3261e,#ff8a80)}
+*{box-sizing:border-box}[hidden]{display:none!important}
+body{margin:0;height:100dvh;display:flex;flex-direction:column;background:var(--bg);color:var(--ink);font:16px/1.5 system-ui,sans-serif}
+button,input,textarea{font:inherit;color:inherit}
+button{cursor:pointer;border:1px solid var(--line);border-radius:10px;background:var(--panel);padding:.45rem .8rem}
+button:hover{border-color:var(--gold)}
+:focus-visible{outline:2px solid var(--gold);outline-offset:2px}
+a{color:var(--gold)}
+header{border-bottom:1px solid var(--line);padding:.5rem .75rem}
+#bar{display:flex;gap:.4rem;align-items:center}
+#bar button{min-width:2.6rem}
+#address{flex:1;min-width:0;border:1px solid var(--line);border-radius:999px;background:var(--panel);padding:.45rem 1rem}
+#via{margin:.3rem .3rem 0;color:var(--soft);font-size:.9rem}#via:empty{display:none}
+#panel{margin:.4rem .3rem 0;font-size:.9rem}
+summary{cursor:pointer;color:var(--soft)}
+#badge{font-weight:600;margin-left:.5rem}#badge.good{color:var(--good)}#badge.part{color:var(--gold)}#badge.wrong{color:var(--bad)}
+#details{max-height:45dvh;overflow:auto;padding:.3rem 0 .5rem}
+#proof{list-style:none;margin:.3rem 0 .8rem;padding:0;max-width:75ch}
+#proof li{display:flex;gap:.6rem;padding:.15rem 0}#proof .who{font-weight:600}
+.mark{width:1em;flex:none;font-weight:700;color:var(--soft)}.is-true .mark{color:var(--good)}.is-false .mark{color:var(--bad)}
+#ask{max-width:75ch}#ask label{display:block;margin:.6rem 0 .2rem}
+#ask textarea{width:100%;border:1px solid var(--line);border-radius:10px;background:var(--panel);padding:.5rem;font:13px/1.5 ui-monospace,monospace}
+main{flex:1;min-height:0;display:flex}
+#stage{flex:1;min-width:0;display:flex;overflow:auto}
+#stage iframe{flex:1;border:0;background:#fff}
+#stage pre{margin:0;padding:1rem;white-space:pre-wrap;overflow-wrap:anywhere}
+.media{margin:auto;max-width:100%;max-height:100%}
+.message,#home{margin:auto;padding:1.5rem;max-width:36rem;overflow-wrap:anywhere}
+h1{font-size:1.6rem;line-height:1.2;margin:0 0 .6rem;text-wrap:balance}
+.pick{border-top:1px solid var(--line);padding:.8rem 0}.pick p{margin:.2rem 0 .5rem;color:var(--soft)}
+#home p{color:var(--soft)}#home .row{display:flex;flex-wrap:wrap;gap:.5rem}
+</style>
+</head>
+<body>
+<header>
+<form id="bar">
+<button type="button" id="back" aria-label="Back">←</button>
+<button type="button" id="forward" aria-label="Forward">→</button>
+<input id="address" aria-label="Doge name" placeholder="Type a Doge name, like wizard.dog" autocomplete="off" autocapitalize="none" spellcheck="false" enterkeyhint="go">
+<button>Open</button>
+</form>
+<p id="via"></p>
+<details id="panel">
+<summary>How do I know this is real?<span id="badge" role="status" hidden></span></summary>
+<div id="details">
+<ul id="proof"></ul>
+<details id="ask">
+<summary>Where to ask</summary>
+<label for="ask-index">Indexes, one per line. They say who holds a name.</label>
+<textarea id="ask-index" rows="2" spellcheck="false"></textarea>
+<label for="ask-tx">Transactions. Any explorer works, because the id proves the bytes.</label>
+<textarea id="ask-tx" rows="2" spellcheck="false"></textarea>
+<label for="ask-next">What spent a transaction. This is how a big file is followed to its end.</label>
+<textarea id="ask-next" rows="1" spellcheck="false"></textarea>
+<label for="ask-content">Files too big for one transaction.</label>
+<textarea id="ask-content" rows="1" spellcheck="false"></textarea>
+<p><button type="button" id="ask-save">Save</button> <button type="button" id="ask-reset">Put back the defaults</button> <span id="ask-note" role="status"></span></p>
+</details>
+</div>
+</details>
+</header>
+<main>
+<section id="home">
+<h1>A web browser that lives on Dogecoin</h1>
+<p>Type a Doge name to open its site. This page is one inscription. It reads the site from the chain and checks it here, on your device, so you don’t have to trust whoever sent it.</p>
+<div class="row"><button type="button" data-try="wizard.dog">Open wizard.dog</button><button type="button" id="save">Keep a copy of this browser</button></div>
+</section>
+<section id="stage" hidden></section>
+</main>
+<script type="module">/*APP*/</script>
+</body>
+</html>
