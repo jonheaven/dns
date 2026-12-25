@@ -1,1 +1,1 @@
-DNS1|reg|example.doge|D8mZsgKwmSQWYRPEMCcm8KzNFj1JVF5UpA
+DNS1|reg|example.doge|D6jAsjkrEUmi6YPZF29D4vHouqNvThX6Dn

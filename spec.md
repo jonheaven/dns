@@ -1,6 +1,6 @@
 # DNS — Dogecoin Names System
 
-**Version:** v1.7 — a site can build on another one; what a name opens, step by step; only the holder's signature writes records  
+**Version:** v1.8 — names that look the same are reported; a mistyped pay-to is ignored; one reading of every JSON body  
 **Ordering:** commit-first (§5.7) — one rule, no activation height  
 **Status:** Live — names on chain since February 2023; registration carrier is normative  
 **Last Updated:** 2026-12-25  
@@ -30,7 +30,7 @@ Optional. Orthogonal to ÐN05, Ð𝕏, ÐPFP, and @ handles. Product UIs MAY sho
 This payload is **not** DNS. Indexers MUST ignore it. It does not create a name, an owner, or an inscription:
 
 ```text
-DNS1|reg|example.doge|D8mZsgKwmSQWYRPEMCcm8KzNFj1JVF5UpA
+DNS1|reg|example.doge|D6jAsjkrEUmi6YPZF29D4vHouqNvThX6Dn
 ```
 
 UTF-8 hex begins `444e53317c7265677c` (`DNS1|reg|`). Block explorers that do not recognize the prefix label the output **Data Embedded in Transaction with Unknown Protocol**. That label means “nulldata we do not know.” It is not a content type, not a witness, and not a Doginal.
@@ -182,6 +182,13 @@ The records in a JSON register count only when the owner signed the reveal (§5.
 Required: `p` = `"dns"`, `op` = `"register"` or `"reg"`, `name` a valid name. All record fields are optional. Omit `address` unless the minter is setting a pay-to that can differ from the holder.
 
 `rev` is an alias of `address` (pay-to, not owner). `relay` is an alias of `site`. `website` is an alias of `url`. `insc` / `html` are aliases of `site`. A trailing comma directly before `}` or `]` is accepted.
+
+**One reading of every body (v1.8).** Two indexers that read the same bytes MUST store the same records:
+
+- **The same key twice.** The last one counts, at every level: `p`, `op`, `name`, a record, a path in `map`. Indexers MUST NOT refuse a body for it. `{"p":"dns","p":"at",…}` is not a DNS body.
+- **A record under two of its names.** Look at the name in the §7 table first, then its aliases in this order: `address`, `rev` · `url`, `website` · `site`, `relay`, `insc`, `html` · `lightning`, `lud16` · `subdomains`, `merkle`. The first one whose value is a string is the one that counts. When its value is not valid, the record is ignored. The next name is not tried.
+- **The `config` object of §5.3** is merged first, key by key, with the top level winning. Aliases are read after that.
+- **Text.** The body is valid UTF-8. JSON with half of a surrogate pair in a `\u` escape (`"\ud83d"` alone) is not JSON here, so the body is ignored.
 
 Indexers MUST ignore keys they do not know. That is how a tool adds its own data without a new protocol (§7.2).
 
@@ -339,6 +346,27 @@ Indexers MUST:
 - **One script per part, with the East Asian sets.** Take every letter and every non-ASCII number in the part (ASCII `a-z` is Latin) and look up its Unicode 18.0 Script_Extensions. Digits, hyphen, combining marks, and emoji are ignored. The part is accepted when all of them fit one script, or Latin + Han + Hiragana + Katakana, or Latin + Han + Bopomofo, or Latin + Han + Hangul. This is the UTS #39 “Highly Restrictive” profile and it is the same rule as the @ spec §6 item 7. `犬かぼす.doge`, `東京tower.doge`, `ラーメン.doge`, and `김치.doge` are names. A part that mixes Latin `j` with Cyrillic `о` is rejected. This is the homoglyph control. Do not fold Cyrillic or Greek onto ASCII — that would let a lookalike squat the Latin name.
 - A name that is entirely an ASCII lookalike in another script (Cyrillic `сорех.doge`) is still a distinct name. Indexers MUST set `confusable: true` on it. The lookalike table is `data/ascii-lookalikes.txt` in this repo, one list for DNS and for @ handles; the label never rejects. Product UIs SHOULD show a lookalike warning and SHOULD prefer ASCII in search suggestions. The stored key does not change.
 
+### 6.1 Twins: names that look exactly the same (v1.8)
+
+Unicode can write one picture in more than one way. `café.doge` can end in `é` (U+00E9), or in `e` and a separate accent (U+0065 U+0301). `❤️.doge` can be U+2764, or U+2764 U+FE0F, which is what phones type. On a screen nobody can tell them apart, and under the rules above they are different names that can have different holders.
+
+**The look key** of a name is the name after these three steps, in this order:
+
+1. Remove every U+FE0E and U+FE0F.
+2. Convert to Unicode Normalization Form C (NFC).
+3. Lowercase ASCII letters.
+
+Two registered names with the same look key are **twins**.
+
+**Twins never change who owns what.** Each one is still its own name, and its first valid register still wins. Merging them now would take a name away from somebody who paid for it, so the answer is to say it out loud instead:
+
+- Indexers SHOULD return `twins` with a name: every other registered name with the same look key. They SHOULD return it for a name nobody holds too, so a mint page can say so before anybody pays.
+- Wallets SHOULD warn before paying a name that has a twin, and show the address. Mint pages SHOULD warn before claiming one.
+- Clients MUST look up the exact name they were given. They MAY offer a twin. They MUST NOT pay or open one on their own.
+- Wallets SHOULD write new names in NFC, and leave emoji the way the keyboard typed them.
+
+`confusable` is something else: letters of another alphabet that resemble ASCII. A name can be both. Names in plain `a-z`, `0-9` and `-` are their own look key. The one character that can still give them a twin is `K` (U+212A, the Kelvin sign), which NFC turns into the letter K. `vectors/conformance.json` has `look_keys`.
+
 Open namespaces mean SNS-style leftovers like `readme.md`, `1.dogimap`, and doge-speak `such.123` can mint — intentional FCFS. No reserved-label list.
 
 **Carve-outs (Dogecoin-native only):** `bitmap` and `dogemap` / `dogemap*` (ÐMaps). Do **not** denylist other `*map` or digit suffixes — that fights reverse names and open SNS.
@@ -353,7 +381,7 @@ Indexers MAY expose `GET /api/dns/list?prefix=such` (match on the left label) so
 
 | Field | Meaning | Validation |
 | --- | --- | --- |
-| `address` | Pay-to. SNS calls this `rev`. Not the owner, and not the name the address displays. Resets when the name changes owner (§5.3). | Dogecoin address length 26–35 |
+| `address` | Pay-to. SNS calls this `rev`. Not the owner, and not the name the address displays. Resets when the name changes owner (§5.3). | A Dogecoin address with a correct checksum (below) |
 | `url` | Off-chain website | Starts with `http://` or `https://`, max 512 chars. Without one the value is ignored, not repaired. Wallets SHOULD add `https://` to `example.com` before they inscribe |
 | `site` | On-chain site. SNS calls this `relay`. | Inscription id `txid` + `i` + index |
 | `avatar` | Image inscription or URL | Inscription id or `https://` URL, max 128 chars |
@@ -363,12 +391,14 @@ Indexers MAY expose `GET /api/dns/list?prefix=such` (match on the left label) so
 | `cname` | Alias: the name whose site this one shows when it has none of its own (§7.3) | Valid name, another one than this |
 | `nostr` | Nostr pubkey | 64 hex characters, or `npub1…` |
 | `lightning` | Lightning address | `user@host`, or `lnurl1…`. Alias `lud16` |
-| `addresses` | Extra pay-tos | Array of up to 8 Dogecoin addresses. `address` stays the primary. `[]` clears |
+| `addresses` | Extra pay-tos | Array of up to 8 Dogecoin addresses, each checked like `address`. `address` stays the primary. An entry that is not valid is left out. When none is valid the record is ignored. `[]` clears |
 | `txt` | Free-form notes | Object, up to 8 keys per inscription. Key is `[a-z0-9-]{1,32}`. Value max 280 UTF-8 chars. Later configs overlay per key. `null` clears the map |
-| `subdomains` | Off-chain child commitment | 64 hex characters (32-byte Merkle root). Alias `merkle`. Not a registration |
+| `subdomains` | **Reserved, not ready.** Off-chain child commitment | 64 hex characters (32-byte Merkle root). Alias `merkle`. Not a registration, and nothing may be resolved from it yet |
 | `tlsa` | Optional DANE certificate pins | Array of up to 4 strings `"<usage> <selector> <matching> <hex>"`: usage `2` or `3`, selector `0` or `1`, matching `1` (64 hex) or `2` (128 hex), lowercase. `[]` clears |
 
 Every record is the current holder’s. All of them reset to empty when the name changes owner (§5.3). After a sale, a wallet that resolves `jon.doge` pays the owner address until the buyer writes a config. It never pays the seller’s old `address`.
+
+**A valid address (v1.8).** After taking off spaces around it, the value decodes as Base58Check to 21 bytes: version `0x1e` (starts with `D`) or `0x16` (starts with `9` or `A`), then the 20-byte hash. The four checksum bytes MUST match. Anything else, such as one wrong letter, a Bitcoin address or a testnet address, is ignored like any other invalid value. It does not clear or replace the `address` that was there. Before v1.8 only the length was checked, so a typo became a pay-to that nobody could spend from. An indexer that stored records under that rule MUST check them again. Wallets MUST check the checksum themselves before paying, whatever the index says.
 
 `url` is the PepeNet-style “point your name at a website.” `site` is “put a site on chain” (HTML Doginal). A name MAY have both; the gateway opens `url` first (§7.3) and still exposes `site` as an on-chain copy.
 
@@ -437,7 +467,11 @@ support it ignores it (dogex does not store it yet). It is a record like the oth
 invalid value is ignored like any other invalid record field. Example:
 `"tlsa":["3 1 1 0c72ac70b745ac19998811b131d662c9ac69dbdbe7cb23e5b514b56664c5d3d6"]`.
 
-`subdomains` is optional and off by default. It commits a Merkle root of child labels (`pay` under `jon.doge` → `pay.jon.doge` as a proof, not as a second L1 name). Resolving a child is a proof against that root. Indexers store the root and do not walk children. A name with no root has no subhandles. This is the Spaces-style scale hatch: pure FCFS names ignore it, and it is not a namespace the indexer sells.
+**`subdomains` is reserved, not a feature yet.** The idea is one Merkle root of child labels, so `pay` under `jon.doge` could be shown as `pay.jon.doge` with a proof and no second name on L1. This document does not say yet how the tree is built or what a proof looks like, so two clients could read one root in two ways. Until it does:
+
+- Indexers store the root and return it. They do not walk children.
+- Clients MUST NOT resolve, open or pay a child name such as `pay.jon.doge`, and MUST NOT say that a name has subnames because it has a root.
+- Tools SHOULD NOT offer it to holders.
 
 ### 7.2 Building on DNS from another tool
 
@@ -514,6 +548,7 @@ For each name:
 - `records` from the winning register, then any later config from the current holder; empty again after every change of owner (§5.3)
 - `owner` from the register inscription’s current `owner_hash160` / satpoint
 - `primary` for an address: the latest valid §5.6 inscription, cleared when that address no longer holds the name
+- `twins`: the other registered names with its look key (§6.1). Worked out from the names alone, so it can be built at any time without a replay
 - `supply` for that namespace and label length: how many names of each charset are taken, plus the finite ASCII pool (`26^n` letters, `10^n` digits, `36^n` letters-and-digits) for lengths 1–6. Emoji and 7+ have no cap. This is remaining supply, not a price rank.
 
 **FCFS:** the register with the lower §5.7 priority key wins — its commit position when bound and committed within 30 blocks, else its reveal position. A later register does not change the owner. Indexers keep that later inscription as a missed claim (`dns_lost`) so a name page can show how many copies lost the race. Two registers in one block are not a tie the later write may overwrite.
@@ -545,7 +580,7 @@ Chain truth:
 
 `/api/doginals/dns/name/:name`, `/namespace/:ns`, `/stats` remain; they MUST return the same record object plus owner/records (additive).
 
-`resolve` is an alias of `name` with `ok` / `available` for product clients. An available name still includes `supply` for that length so a mint screen can show how many are left before the claim.
+`resolve` is an alias of `name` with `ok` / `available` for product clients. An available name still includes `supply` for that length so a mint screen can show how many are left before the claim. Both carry `twins`, an array of names that look exactly the same (§6.1), empty when there are none.
 
 ---
 
@@ -576,6 +611,8 @@ Wallet: Wow Local Browser Wallet. Sign with `signInscriptionTxs` (P2SH commit �
 - Stolen keys transfer the name. Same as any Doginal.
 - Anyone can inscribe to the holder. Only the holder’s signature writes records (§5.8). Without that rule a gift could replace a name’s `address` and take its payments.
 - A sale resets the records (§5.3). A seller cannot leave an `address` record behind to catch the buyer’s payments.
+- Two names can look exactly the same on screen (§6.1). Whoever holds the second one can wait for payments meant for the first. Clients warn; the address on the approval screen is what is really paid.
+- A pay-to with one wrong letter would lose every payment sent to it. The checksum catches it (§7).
 - `url` / `site` can phish. The gateway MUST show where a `url` goes and let the visitor continue (§7.3). It MUST NOT redirect on its own, and MUST sandbox on-chain HTML (`iframe` sandbox).
 - Live probes MUST block loopback, RFC1918, link-local, and metadata IPs (SSRF).
 - A site map runs inscribed HTML. Every file of it MUST get the same sandbox as a single-page `site`.
@@ -637,13 +674,13 @@ Works on unminted names. Not an on-chain field. See [`rarity.md`](rarity.md)
 - Wildcard ICANN-style `*.doge.dogecoin.dog` host
 - Desktop TLS helper (PepeNet-desktop analogue)
 - ÐMP name market UI (the inscription is already listable)
-- Subnames as child inscriptions (`pay.jon.doge` on L1). The optional `subdomains` Merkle root is the scale path; proof checks are product, not a second indexer
-- On-chain proof verification of that root (v1.2 stores the commitment only)
+- Subnames as child inscriptions (`pay.jon.doge` on L1). The `subdomains` Merkle root is the other path, and it is reserved until this document defines the tree and the proof (§7)
 - Escrow / atomic accept-offer settlement
 - Empirical `#rank / supply` sort among taken names (dogex publishes remaining ASCII supply per namespace and length; it does not order one name ahead of another)
 
 ## 16. Changelog
 
+- **v1.8 (2026-12-25).** Four gaps closed. No name and no owner changes. (1) §6.1: names that look exactly the same are **twins**. Indexers report them, wallets and mint pages warn, and nobody loses a name. (2) §7: `address` and `addresses` need a correct checksum and a Dogecoin mainnet version byte; a mistyped one is ignored. The example address in this document was itself mistyped, and is fixed. Indexers MUST check stored addresses again. (3) §5.2: the last of two equal keys counts, and aliases have an order. Every indexer we know of already did this; now it is written down. (4) §7: `subdomains` is marked reserved. Nothing may be resolved from it until the proof is defined. New vectors: `look_keys`, and `sets` on the bodies that test records.
 - **2026-12-25, no rule change.** §1 and §2 say how old the names are. The status said “launch draft” for names that have been on chain since February 2023. §7 says out loud that a `url` with no `http://` or `https://` is ignored, with a test case. §5.1 says why plain text is the normal mint. §11 now matches §7.3: no automatic redirect. The §5.2 example no longer names itself as its alias.
 
 - **v1.7 (2026-12-25).** §7.1: folders. A map can build on another map, so changing one page of a site is one small inscription, and sites can share files. A site can have its own error page at `/404`. New vectors `site_folders`; `reference/resolve.mjs` implements both. Nothing changes for indexers: the same bodies are valid and the same records are stored. A reader that knows only v1.6 still opens every page a map lists itself.

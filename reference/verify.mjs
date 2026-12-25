@@ -154,6 +154,26 @@ export function addressOf(hash) {
   return out;
 }
 
+/** A mainnet address (D…, 9… or A…) whose checksum matches. Anything else is not a pay-to (spec §7). */
+export function isDogecoinAddress(address) {
+  const s = String(address).trim();
+  if (!/^[DA9][1-9A-HJ-NP-Za-km-z]{25,34}$/.test(s)) return false;
+  let n = 0n;
+  for (const c of s) n = n * 58n + BigInt(B58.indexOf(c));
+  const hex = n.toString(16).padStart(50, '0');
+  if (hex.length !== 50) return false;
+  const bytes = fromHex(hex);
+  return (bytes[0] === 0x1e || bytes[0] === 0x16) && same(hash256(bytes.subarray(0, 21)).subarray(0, 4), bytes.subarray(21));
+}
+
+// ---------- names ----------
+
+/** Only ASCII letters change case: `Ðoge.doge` and `ðoge.doge` are different names. */
+export const lowerName = (name) => String(name ?? '').trim().replace(/[A-Z]/g, (c) => c.toLowerCase());
+
+/** What a name looks like. Two names with the same look key are twins: different names, same picture (spec §6.1). */
+export const lookKey = (name) => lowerName(String(name).replace(/[\uFE0E\uFE0F]/g, '').normalize('NFC'));
+
 // ---------- transactions ----------
 
 /** A transaction from its hex. Its `id` is worked out from the bytes, so compare it with the id you asked for. */
@@ -356,11 +376,21 @@ export const paysAddress = (tx, vout, address) => {
     toHex(script.subarray(23)) === '88ac' && addressOf(script.subarray(3, 23)) === address;
 };
 
+const HALF = /\p{Cs}/u;
+/** Half of a surrogate pair is not text, so a body that holds one is not JSON (spec §5.2). */
+const wholeText = (key, v) => {
+  if (HALF.test(key) || (typeof v === 'string' && HALF.test(v))) throw new Error('not text');
+  return v;
+};
+
+/** The value of a record that has more than one name: the first of them that is text decides (spec §5.2). */
+export const recordText = (body, ...names) => names.map((n) => body[n]).find((v) => typeof v === 'string');
+
 /** A dns body as JSON, with the trailing commas indexers allow and `config` fields read as its own (spec §5.2, §5.3). */
 export function dnsBody(source) {
   for (const json of [source, source.replaceAll(',}', '}').replaceAll(',]', ']')]) {
     try {
-      const v = JSON.parse(json);
+      const v = JSON.parse(json, wholeText);
       if (!v || typeof v !== 'object' || String(v.p).toLowerCase() !== 'dns') return null;
       return v.config && typeof v.config === 'object' && !Array.isArray(v.config) ? { ...v.config, ...v } : v;
     } catch {
@@ -372,8 +402,7 @@ export function dnsBody(source) {
 
 /** Is this file a claim of `name`? (spec §5.1, §5.2) */
 export function claimsName(source, name) {
-  const lower = (s) => String(s ?? '').trim().replace(/[A-Z]/g, (c) => c.toLowerCase());
   const body = dnsBody(source);
-  if (body) return /^reg(ister)?$/i.test(String(body.op)) && lower(body.name) === name;
-  return lower(source.trim().split(/\s/)[0]) === name;
+  if (body) return /^reg(ister)?$/i.test(String(body.op)) && lowerName(body.name) === name;
+  return lowerName(source.trim().split(/\s/)[0]) === name;
 }

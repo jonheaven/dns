@@ -17,7 +17,7 @@
       "maxLength": 127,
       "description": "label.namespace — SNS UTF-8 charset (emoji ok); one dot; no spaces"
     },
-    "address": { "type": "string" },
+    "address": { "type": "string", "pattern": "^\\s*([DA9][1-9A-HJ-NP-Za-km-z]{25,34})?\\s*$", "description": "Mainnet address. The checksum must match too, which a schema cannot check (spec §7)." },
     "url": { "type": "string" },
     "website": { "type": "string" },
     "site": { "type": "string" },
@@ -41,7 +41,7 @@
       "description": "Free-form keys. null clears the map.",
       "type": ["object", "null"]
     },
-    "subdomains": { "type": "string", "description": "64 hex Merkle root of off-chain child labels" },
+    "subdomains": { "type": "string", "description": "Reserved, not ready (spec §7). 64 hex." },
     "merkle": { "type": "string" },
     "tlsa": {
       "type": "array",

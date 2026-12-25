@@ -4,7 +4,8 @@ import { createHash } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import { describe, it } from 'node:test';
 import {
-  checkRecordWriter, claimsName, committedLock, dnsBody, fromHex, hash160, paysAddress, readInscription, readTx, sha256, toHex,
+  checkRecordWriter, claimsName, committedLock, dnsBody, fromHex, hash160, isDogecoinAddress, lookKey, paysAddress, readInscription, readTx, recordText,
+  sha256, toHex,
 } from './verify.mjs';
 
 const read = (path) => JSON.parse(readFileSync(new URL(path, import.meta.url), 'utf8'));
@@ -45,6 +46,34 @@ describe('hashes', () => {
   });
 });
 
+describe('the spec’s vectors', () => {
+  const { vectors, look_keys } = read('../vectors/conformance.json');
+
+  it('give every name its look key', () => {
+    for (const { id, name, look } of look_keys) assert.equal(lookKey(name), look, id);
+  });
+
+  it('write exactly these pay-tos and links', () => {
+    const cases = vectors.filter((v) => v.sets);
+    assert.ok(cases.length >= 15);
+    for (const { id, body, name, sets } of cases) {
+      const b = dnsBody(body);
+      assert.equal(b.name, name, id);
+      const address = recordText(b, 'address', 'rev')?.trim();
+      const many = Array.isArray(b.addresses) ? b.addresses.filter(isDogecoinAddress) : [];
+      const url = recordText(b, 'url', 'website');
+      const got = { ...((address === '' || isDogecoinAddress(address)) && { address }), ...(many.length && { addresses: many }), ...(url && { url }) };
+      assert.deepEqual(got, sets, id);
+    }
+  });
+
+  it('refuse a body whose last p is another protocol, or that is not text', () => {
+    for (const id of ['protocol-twice-last-counts', 'half-a-surrogate-pair-is-not-json']) {
+      assert.equal(dnsBody(vectors.find((v) => v.id === id).body), null, id);
+    }
+  });
+});
+
 describe('wizard.dog, from its real transactions', () => {
   it('every transaction hashes to its own id', () => {
     for (const id of Object.keys(txs)) assert.equal(tx(id).id, id);
@@ -58,14 +87,14 @@ describe('wizard.dog, from its real transactions', () => {
     assert.ok(!claimsName(words(file.body), 'wizard.doge'));
     const [txid, vout] = record.satpoint.split(':');
     assert.ok(paysAddress(tx(txid), Number(vout), record.owner));
-    assert.ok(!paysAddress(tx(txid), Number(vout), 'D8mZsgKwmSQWYRPEMCcm8KzNFj1JVF5UpA'));
+    assert.ok(!paysAddress(tx(txid), Number(vout), 'D6jAsjkrEUmi6YPZF29D4vHouqNvThX6Dn'));
   });
 
   it('the holder’s key signed the record that names its site', () => {
     const reveal = tx(record.config_inscription_id);
     const commit = tx(reveal.inputs[0].txid);
     assert.equal(checkRecordWriter(reveal, commit, record.owner).signed, true);
-    assert.equal(checkRecordWriter(reveal, commit, 'D8mZsgKwmSQWYRPEMCcm8KzNFj1JVF5UpA').signed, false);
+    assert.equal(checkRecordWriter(reveal, commit, 'D6jAsjkrEUmi6YPZF29D4vHouqNvThX6Dn').signed, false);
     const body = dnsBody(words(readInscription(reveal).body));
     assert.deepEqual([body.name, body.op, body.site], ['wizard.dog', 'config', record.records.site]);
   });

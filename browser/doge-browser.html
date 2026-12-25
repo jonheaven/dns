@@ -18,7 +18,7 @@ header{border-bottom:1px solid var(--line);padding:.5rem .75rem}
 #bar button{min-width:2.6rem}
 #address{flex:1;min-width:0;border:1px solid var(--line);border-radius:999px;background:var(--panel);padding:.45rem 1rem}
 #care{margin:.3rem .3rem 0;font-size:.9rem}
-#via{margin:.3rem .3rem 0;color:var(--soft);font-size:.9rem}#via:empty{display:none}
+#via{margin:.3rem .3rem 0;color:var(--soft);font-size:.9rem}#via:empty,#twin:empty{display:none}#twin{margin:.3rem .3rem 0;font-weight:600}
 #panel{margin:.4rem .3rem 0;font-size:.9rem}
 summary{cursor:pointer;color:var(--soft)}
 #badge{font-weight:600;margin-left:.5rem}#badge.good{color:var(--good)}#badge.part{color:var(--gold)}#badge.wrong{color:var(--bad)}
@@ -48,6 +48,7 @@ h1{font-size:1.6rem;line-height:1.2;margin:0 0 .6rem;text-wrap:balance}
 <button>Open</button>
 </form>
 <p id="via"></p>
+<p id="twin" role="alert"></p>
 <p id="care" hidden>Made by the name’s holder, not by this browser. Never type wallet words, keys or passwords into a site.</p>
 <details id="panel">
 <summary>How do I know this is real?<span id="badge" role="status" hidden></span></summary>
@@ -298,6 +299,18 @@ function addressOf(hash) {
  for (; n; n /= 58n) out = B58[Number(n % 58n)] + out;
  return out;
 }
+function isDogecoinAddress(address) {
+ const s = String(address).trim();
+ if (!/^[DA9][1-9A-HJ-NP-Za-km-z]{25,34}$/.test(s)) return false;
+ let n = 0n;
+ for (const c of s) n = n * 58n + BigInt(B58.indexOf(c));
+ const hex = n.toString(16).padStart(50, '0');
+ if (hex.length !== 50) return false;
+ const bytes = fromHex(hex);
+ return (bytes[0] === 0x1e || bytes[0] === 0x16) && same(hash256(bytes.subarray(0, 21)).subarray(0, 4), bytes.subarray(21));
+}
+const lowerName = (name) => String(name ?? '').trim().replace(/[A-Z]/g, (c) => c.toLowerCase());
+const lookKey = (name) => lowerName(String(name).replace(/[\uFE0E\uFE0F]/g, '').normalize('NFC'));
 function readTx(hex) {
  const raw = fromHex(hex);
  let at = 0;
@@ -468,10 +481,16 @@ const paysAddress = (tx, vout, address) => {
  return Boolean(script) && script.length === 25 && toHex(script.subarray(0, 3)) === '76a914' &&
   toHex(script.subarray(23)) === '88ac' && addressOf(script.subarray(3, 23)) === address;
 };
+const HALF = /\p{Cs}/u;
+const wholeText = (key, v) => {
+ if (HALF.test(key) || (typeof v === 'string' && HALF.test(v))) throw new Error('not text');
+ return v;
+};
+const recordText = (body, ...names) => names.map((n) => body[n]).find((v) => typeof v === 'string');
 function dnsBody(source) {
  for (const json of [source, source.replaceAll(',}', '}').replaceAll(',]', ']')]) {
   try {
-   const v = JSON.parse(json);
+   const v = JSON.parse(json, wholeText);
    if (!v || typeof v !== 'object' || String(v.p).toLowerCase() !== 'dns') return null;
    return v.config && typeof v.config === 'object' && !Array.isArray(v.config) ? { ...v.config, ...v } : v;
   } catch {
@@ -480,10 +499,9 @@ function dnsBody(source) {
  return null;
 }
 function claimsName(source, name) {
- const lower = (s) => String(s ?? '').trim().replace(/[A-Z]/g, (c) => c.toLowerCase());
  const body = dnsBody(source);
- if (body) return /^reg(ister)?$/i.test(String(body.op)) && lower(body.name) === name;
- return lower(source.trim().split(/\s/)[0]) === name;
+ if (body) return /^reg(ister)?$/i.test(String(body.op)) && lowerName(body.name) === name;
+ return lowerName(source.trim().split(/\s/)[0]) === name;
 }
 const DEFAULTS = {
  index: ['https://doginals.lol/api/indexer/api/dns/name/{name}'],
@@ -597,6 +615,7 @@ function makeReader(sources, get) {
     return {
      from: hostOf(url),
      record: { name: r.name, claim: r.inscription_id, owner: r.owner, satpoint: r.satpoint, config: r.config_inscription_id ?? null, records: r.records ?? {} },
+     twins: Array.isArray(r.twins) ? r.twins : [],
     };
    } catch {
     return null;
@@ -637,12 +656,12 @@ async function proveName(name, record, reader) {
   const reveal = await reader.tx(config.slice(0, 64));
   const signed = checkRecordWriter(reveal, await reader.tx(reveal.inputs[0].txid), owner);
   const body = dnsBody(words(readInscription(reveal)?.body ?? new Uint8Array()));
-  if (!signed.signed || !body || String(body.name).toLowerCase() !== name) {
+  if (!signed.signed || !body || lowerName(body.name) !== name) {
    return [...lines, { ok: false, text: 'The holder’s key did not sign this record.' }];
   }
-  const site = [body.site, body.relay, body.insc, body.html].find((v) => typeof v === 'string');
+  const site = recordText(body, 'site', 'relay', 'insc', 'html');
   const own = site === undefined && parseSiteMap(JSON.stringify(body)) ? config : undefined;
-  const setsIt = records.url ? (body.url ?? body.website) !== undefined : (site ?? own)?.trim().toLowerCase() === records.site;
+  const setsIt = records.url ? recordText(body, 'url', 'website') !== undefined : (site ?? own)?.trim().toLowerCase() === records.site;
   if (!setsIt) lines.push({ ok: null, text: 'The holder signed the newest record, but an older one set the site.' });
   else if (signed.bound) lines.push({ ok: true, text: 'The holder’s key signed the record that sets this site, every byte of it.' });
   else lines.push({ ok: true, text: 'The holder’s key signed the record that sets this site. It uses the older lock, so its wording rests on that transaction being in a block.' });
@@ -659,7 +678,7 @@ function parseAddress(typed) {
   path = decodeURIComponent(path);
  } catch {
  }
- return { name: m[1].toLowerCase(), path };
+ return { name: lowerName(m[1]), path };
 }
 const TYPES = { css: 'text/css', js: 'text/javascript', mjs: 'text/javascript', svg: 'image/svg+xml' };
 const INSCRIBED = /^(?:https?:\/\/[^/]+)?\/content\/([0-9a-f]{64}i\d+)\/?$/i;
@@ -736,6 +755,16 @@ async function packPage(html, path, { fileAt, reader, contentHost, used, parse }
   usesHost,
  };
 }
+async function twinsOf(name, said, reader) {
+ const look = lookKey(name);
+ const found = new Set(said.flatMap((s) => s.record?.twins ?? []).filter((t) => typeof t === 'string' && lookKey(t) === look));
+ if (look !== name && !found.has(look)) {
+  const plain = await reader.answers(look).catch(() => []);
+  if (plain.some((s) => s.record)) found.add(look);
+ }
+ found.delete(name);
+ return [...found];
+}
 async function openAddress(address, reader, choose = 0) {
  const said = await reader.answers(address.name);
  if (!choose && disagreement(said)) return { kind: 'disagree', name: address.name, said };
@@ -758,7 +787,8 @@ async function openAddress(address, reader, choose = 0) {
   if (record) proofs.push({ name, lines: await proveName(name, record, reader) });
  }
  const site = known.get(shown.from)?.record?.records.site;
- return { ...shown, said, proofs, site, wrong: proofs.some((p) => p.lines.some((l) => l.ok === false)) };
+ const twins = await twinsOf(address.name, said, reader);
+ return { ...shown, said, proofs, site, twins, wrong: proofs.some((p) => p.lines.some((l) => l.ok === false)) };
 }
 async function siteFiles(site, reader) {
  const source = await reader.content(site);
@@ -890,6 +920,7 @@ async function go() {
  $('badge').hidden = true;
  $('care').hidden = true;
  $('via').textContent = '';
+ $('twin').textContent = '';
  $('proof').replaceChildren();
  $('home').hidden = Boolean(typed);
  $('stage').hidden = !typed;
@@ -902,6 +933,9 @@ async function go() {
   const result = await openAddress(address, reader, chosen);
   if (mine !== turn) return;
   if (result.kind === 'disagree') return askWhich(result);
+  if (result.twins.length) {
+   $('twin').textContent = `Careful: ${result.twins.length === 1 ? 'another name looks' : `${result.twins.length} other names look`} exactly like ${result.name} and may belong to somebody else. Copy the name from a place you trust.`;
+  }
   if (result.wrong) {
    report(result, new Map());
    $('panel').open = true;

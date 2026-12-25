@@ -141,6 +141,7 @@ async function go() {
   $('badge').hidden = true;
   $('care').hidden = true;
   $('via').textContent = '';
+  $('twin').textContent = '';
   $('proof').replaceChildren();
   $('home').hidden = Boolean(typed);
   $('stage').hidden = !typed;
@@ -153,6 +154,9 @@ async function go() {
     const result = await openAddress(address, reader, chosen);
     if (mine !== turn) return;
     if (result.kind === 'disagree') return askWhich(result);
+    if (result.twins.length) {
+      $('twin').textContent = `Careful: ${result.twins.length === 1 ? 'another name looks' : `${result.twins.length} other names look`} exactly like ${result.name} and may belong to somebody else. Copy the name from a place you trust.`;
+    }
     if (result.wrong) {
       report(result, new Map());
       $('panel').open = true;

@@ -1,6 +1,6 @@
 // The Doge browser: one page that opens Dogecoin names and checks what it shows. `build.mjs` packs it into one file.
 import { openName, parseSiteMap, findFile } from '../reference/resolve.mjs';
-import { checkRecordWriter, claimsName, dnsBody, paysAddress, readInscription, readTx } from '../reference/verify.mjs';
+import { checkRecordWriter, claimsName, dnsBody, lookKey, lowerName, paysAddress, readInscription, readTx, recordText } from '../reference/verify.mjs';
 
 /** Where to ask. Anyone can change these in the page, and add more. Nothing they answer is taken on trust. */
 export const DEFAULTS = {
@@ -138,6 +138,7 @@ export function makeReader(sources, get) {
         return {
           from: hostOf(url),
           record: { name: r.name, claim: r.inscription_id, owner: r.owner, satpoint: r.satpoint, config: r.config_inscription_id ?? null, records: r.records ?? {} },
+          twins: Array.isArray(r.twins) ? r.twins : [],
         };
       } catch {
         return null;
@@ -186,12 +187,12 @@ export async function proveName(name, record, reader) {
     const reveal = await reader.tx(config.slice(0, 64));
     const signed = checkRecordWriter(reveal, await reader.tx(reveal.inputs[0].txid), owner);
     const body = dnsBody(words(readInscription(reveal)?.body ?? new Uint8Array()));
-    if (!signed.signed || !body || String(body.name).toLowerCase() !== name) {
+    if (!signed.signed || !body || lowerName(body.name) !== name) {
       return [...lines, { ok: false, text: 'The holder’s key did not sign this record.' }];
     }
-    const site = [body.site, body.relay, body.insc, body.html].find((v) => typeof v === 'string');
+    const site = recordText(body, 'site', 'relay', 'insc', 'html');
     const own = site === undefined && parseSiteMap(JSON.stringify(body)) ? config : undefined;
-    const setsIt = records.url ? (body.url ?? body.website) !== undefined : (site ?? own)?.trim().toLowerCase() === records.site;
+    const setsIt = records.url ? recordText(body, 'url', 'website') !== undefined : (site ?? own)?.trim().toLowerCase() === records.site;
     if (!setsIt) lines.push({ ok: null, text: 'The holder signed the newest record, but an older one set the site.' });
     else if (signed.bound) lines.push({ ok: true, text: 'The holder’s key signed the record that sets this site, every byte of it.' });
     else lines.push({ ok: true, text: 'The holder’s key signed the record that sets this site. It uses the older lock, so its wording rests on that transaction being in a block.' });
@@ -211,7 +212,7 @@ export function parseAddress(typed) {
   } catch {
     // Not encoded.
   }
-  return { name: m[1].toLowerCase(), path };
+  return { name: lowerName(m[1]), path };
 }
 
 const TYPES = { css: 'text/css', js: 'text/javascript', mjs: 'text/javascript', svg: 'image/svg+xml' };
@@ -298,6 +299,18 @@ export async function packPage(html, path, { fileAt, reader, contentHost, used, 
   };
 }
 
+/** Other names that look exactly like this one (spec §6.1): what the indexes say, and the plain spelling, asked for here. */
+async function twinsOf(name, said, reader) {
+  const look = lookKey(name);
+  const found = new Set(said.flatMap((s) => s.record?.twins ?? []).filter((t) => typeof t === 'string' && lookKey(t) === look));
+  if (look !== name && !found.has(look)) {
+    const plain = await reader.answers(look).catch(() => []);
+    if (plain.some((s) => s.record)) found.add(look);
+  }
+  found.delete(name);
+  return [...found];
+}
+
 /** Opens an address: the result of the resolver, with proof. Throws when nothing could be read. */
 export async function openAddress(address, reader, choose = 0) {
   const said = await reader.answers(address.name);
@@ -322,7 +335,8 @@ export async function openAddress(address, reader, choose = 0) {
     if (record) proofs.push({ name, lines: await proveName(name, record, reader) });
   }
   const site = known.get(shown.from)?.record?.records.site;
-  return { ...shown, said, proofs, site, wrong: proofs.some((p) => p.lines.some((l) => l.ok === false)) };
+  const twins = await twinsOf(address.name, said, reader);
+  return { ...shown, said, proofs, site, twins, wrong: proofs.some((p) => p.lines.some((l) => l.ok === false)) };
 }
 
 /** Finds files of the site that is open, by path. */

@@ -4,7 +4,7 @@ import { execFileSync } from 'node:child_process';
 import { readFileSync } from 'node:fs';
 import { describe, it } from 'node:test';
 import { makeReader, openAddress, parseAddress } from './app.mjs';
-import { readInscription, readTx } from '../reference/verify.mjs';
+import { lookKey, readInscription, readTx } from '../reference/verify.mjs';
 import { pack } from './build.mjs';
 
 const { record, txs } = JSON.parse(readFileSync(new URL('./fixtures/wizard.dog.json', import.meta.url), 'utf8'));
@@ -59,13 +59,34 @@ describe('the Doge browser', () => {
   });
 
   it('stops when the index names another holder', async () => {
-    const got = await open('wizard.dog', world({ content: picture, index: { 'one.example': { owner: 'D8mZsgKwmSQWYRPEMCcm8KzNFj1JVF5UpA' } } }));
+    const got = await open('wizard.dog', world({ content: picture, index: { 'one.example': { owner: 'D6jAsjkrEUmi6YPZF29D4vHouqNvThX6Dn' } } }));
     assert.equal(got.wrong, true);
   });
 
   it('stops when the index passes off another file as the claim', async () => {
     const got = await open('wizard.dog', world({ content: picture, index: { 'one.example': { inscription_id: record.config_inscription_id } } }));
     assert.equal(got.wrong, true);
+  });
+
+  it('says so when another name looks the same, and does not repeat names that look different', async () => {
+    const plain = 'wizard.dog';
+    const quiet = await open(plain, world({ content: picture, index: { 'one.example': { twins: ['lizard.dog'] } } }));
+    assert.deepEqual(quiet.twins, []);
+    const heart = '\u2764\ufe0f.doge';
+    const asked = [];
+    const index = async (url) => {
+      const name = decodeURIComponent(url.split('/').pop());
+      asked.push(name);
+      return name === '\u2764.doge' ? Response.json({ ...record, name, records: {} }) : new Response('', { status: 404 });
+    };
+    const got = await open(heart, index);
+    assert.equal(got.kind, 'unregistered');
+    assert.deepEqual(got.twins, [lookKey(heart)]);
+    assert.deepEqual(asked, [heart, '\u2764.doge']);
+  });
+
+  it('changes the case of ASCII letters only', () => {
+    assert.equal(parseAddress('\u00d0OGE.Doge/About').name, '\u00d0oge.doge');
   });
 
   it('does not call a site proved when the signed record names another one', async () => {

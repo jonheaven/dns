@@ -1,6 +1,6 @@
 {
   "protocol": "dns",
-  "version": "1.7",
+  "version": "1.8",
   "vectors": [
     {
       "id": "plain-jon",
@@ -118,14 +118,14 @@
       "id": "dns1-pipe-body-rejected",
       "ok": false,
       "carrier": "inscription-body",
-      "body": "DNS1|reg|example.doge|D8mZsgKwmSQWYRPEMCcm8KzNFj1JVF5UpA",
+      "body": "DNS1|reg|example.doge|D6jAsjkrEUmi6YPZF29D4vHouqNvThX6Dn",
       "reason": "Pipe codec is not label.namespace and not p:dns JSON."
     },
     {
       "id": "dns1-pipe-opreturn-rejected",
       "ok": false,
       "carrier": "op_return",
-      "body": "DNS1|reg|example.doge|D8mZsgKwmSQWYRPEMCcm8KzNFj1JVF5UpA",
+      "body": "DNS1|reg|example.doge|D6jAsjkrEUmi6YPZF29D4vHouqNvThX6Dn",
       "reason": "Nulldata is not an ord inscription. Explorers call this unknown embedded data."
     },
     {
@@ -264,6 +264,252 @@
       "carrier": "inscription-body",
       "body": "{\"p\":\"deploy\",\"v\":2,\"name\":\"jon.doge\",\"map\":{\"/\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaai0\"}}",
       "reason": "p names the protocol. This body is not p:dns, so it writes no record. A name's site record may still point at it."
+    },
+    {
+      "id": "pay-to",
+      "ok": true,
+      "op": "config",
+      "body": "{\"p\":\"dns\",\"op\":\"config\",\"name\":\"jon.doge\",\"address\":\"D6jAsjkrEUmi6YPZF29D4vHouqNvThX6Dn\"}",
+      "name": "jon.doge",
+      "sets": {
+        "address": "D6jAsjkrEUmi6YPZF29D4vHouqNvThX6Dn"
+      }
+    },
+    {
+      "id": "pay-to-script-address",
+      "ok": true,
+      "op": "config",
+      "body": "{\"p\":\"dns\",\"op\":\"config\",\"name\":\"jon.doge\",\"address\":\"9t2LzsNYZ34hZ5Gs3fUfBv7WsoKNs9Nojz\"}",
+      "name": "jon.doge",
+      "sets": {
+        "address": "9t2LzsNYZ34hZ5Gs3fUfBv7WsoKNs9Nojz"
+      }
+    },
+    {
+      "id": "pay-to-one-wrong-letter",
+      "ok": true,
+      "op": "config",
+      "body": "{\"p\":\"dns\",\"op\":\"config\",\"name\":\"jon.doge\",\"address\":\"D6jAsjkrEUmi6YPZF29D4vHouqNvThX6Dm\",\"url\":\"https://example.com\"}",
+      "name": "jon.doge",
+      "sets": {
+        "url": "https://example.com"
+      },
+      "reason": "The checksum does not match (\u00a77). The other records still count."
+    },
+    {
+      "id": "pay-to-bitcoin-address",
+      "ok": true,
+      "op": "config",
+      "body": "{\"p\":\"dns\",\"op\":\"config\",\"name\":\"jon.doge\",\"address\":\"12b5LUpCw4sRZYCxWS9eXA8D2hed9FijAT\",\"url\":\"https://example.com\"}",
+      "name": "jon.doge",
+      "sets": {
+        "url": "https://example.com"
+      },
+      "reason": "A correct checksum with the wrong version byte."
+    },
+    {
+      "id": "pay-to-testnet-address",
+      "ok": true,
+      "op": "config",
+      "body": "{\"p\":\"dns\",\"op\":\"config\",\"name\":\"jon.doge\",\"address\":\"nVnEbkVmATERyWxkGqnfKKt79hmDZvMeLE\",\"url\":\"https://example.com\"}",
+      "name": "jon.doge",
+      "sets": {
+        "url": "https://example.com"
+      }
+    },
+    {
+      "id": "pay-to-cleared",
+      "ok": true,
+      "op": "config",
+      "body": "{\"p\":\"dns\",\"op\":\"config\",\"name\":\"jon.doge\",\"address\":\"\"}",
+      "name": "jon.doge",
+      "sets": {
+        "address": ""
+      }
+    },
+    {
+      "id": "extra-pay-tos-keep-the-valid-ones",
+      "ok": true,
+      "op": "config",
+      "body": "{\"p\":\"dns\",\"op\":\"config\",\"name\":\"jon.doge\",\"addresses\":[\"D6jAsjkrEUmi6YPZF29D4vHouqNvThX6Dn\",\"D6jAsjkrEUmi6YPZF29D4vHouqNvThX6Dm\",\"9t2LzsNYZ34hZ5Gs3fUfBv7WsoKNs9Nojz\"]}",
+      "name": "jon.doge",
+      "sets": {
+        "addresses": [
+          "D6jAsjkrEUmi6YPZF29D4vHouqNvThX6Dn",
+          "9t2LzsNYZ34hZ5Gs3fUfBv7WsoKNs9Nojz"
+        ]
+      }
+    },
+    {
+      "id": "extra-pay-tos-none-valid",
+      "ok": true,
+      "op": "config",
+      "body": "{\"p\":\"dns\",\"op\":\"config\",\"name\":\"jon.doge\",\"addresses\":[\"D6jAsjkrEUmi6YPZF29D4vHouqNvThX6Dm\"],\"url\":\"https://example.com\"}",
+      "name": "jon.doge",
+      "sets": {
+        "url": "https://example.com"
+      },
+      "reason": "Ignored, not cleared."
+    },
+    {
+      "id": "same-key-twice-last-counts",
+      "ok": true,
+      "op": "config",
+      "body": "{\"p\":\"dns\",\"op\":\"config\",\"name\":\"jon.doge\",\"address\":\"D6jAsjkrEUmi6YPZF29D4vHouqNvThX6Dn\",\"address\":\"DTBx8jrpHspTioRqjyAxg4Txf2nSQDMjKe\"}",
+      "name": "jon.doge",
+      "sets": {
+        "address": "DTBx8jrpHspTioRqjyAxg4Txf2nSQDMjKe"
+      },
+      "reason": "\u00a75.2."
+    },
+    {
+      "id": "same-key-twice-last-is-invalid",
+      "ok": true,
+      "op": "config",
+      "body": "{\"p\":\"dns\",\"op\":\"config\",\"name\":\"jon.doge\",\"address\":\"D6jAsjkrEUmi6YPZF29D4vHouqNvThX6Dn\",\"address\":\"nope\",\"url\":\"https://example.com\"}",
+      "name": "jon.doge",
+      "sets": {
+        "url": "https://example.com"
+      },
+      "reason": "The last one counts, and it is not valid. The first one is not used instead."
+    },
+    {
+      "id": "name-twice-last-counts",
+      "ok": true,
+      "op": "config",
+      "body": "{\"p\":\"dns\",\"op\":\"config\",\"name\":\"such.doge\",\"name\":\"jon.doge\",\"address\":\"D6jAsjkrEUmi6YPZF29D4vHouqNvThX6Dn\"}",
+      "name": "jon.doge",
+      "sets": {
+        "address": "D6jAsjkrEUmi6YPZF29D4vHouqNvThX6Dn"
+      }
+    },
+    {
+      "id": "main-key-before-alias",
+      "ok": true,
+      "op": "config",
+      "body": "{\"p\":\"dns\",\"op\":\"config\",\"name\":\"jon.doge\",\"rev\":\"DTBx8jrpHspTioRqjyAxg4Txf2nSQDMjKe\",\"address\":\"D6jAsjkrEUmi6YPZF29D4vHouqNvThX6Dn\"}",
+      "name": "jon.doge",
+      "sets": {
+        "address": "D6jAsjkrEUmi6YPZF29D4vHouqNvThX6Dn"
+      }
+    },
+    {
+      "id": "invalid-main-key-does-not-fall-to-the-alias",
+      "ok": true,
+      "op": "config",
+      "body": "{\"p\":\"dns\",\"op\":\"config\",\"name\":\"jon.doge\",\"address\":\"nope\",\"rev\":\"D6jAsjkrEUmi6YPZF29D4vHouqNvThX6Dn\",\"url\":\"https://example.com\"}",
+      "name": "jon.doge",
+      "sets": {
+        "url": "https://example.com"
+      }
+    },
+    {
+      "id": "alias-when-the-main-key-is-not-text",
+      "ok": true,
+      "op": "config",
+      "body": "{\"p\":\"dns\",\"op\":\"config\",\"name\":\"jon.doge\",\"address\":5,\"rev\":\"D6jAsjkrEUmi6YPZF29D4vHouqNvThX6Dn\"}",
+      "name": "jon.doge",
+      "sets": {
+        "address": "D6jAsjkrEUmi6YPZF29D4vHouqNvThX6Dn"
+      }
+    },
+    {
+      "id": "top-level-beats-config-object",
+      "ok": true,
+      "op": "config",
+      "body": "{\"p\":\"dns\",\"op\":\"config\",\"name\":\"jon.doge\",\"config\":{\"address\":\"DTBx8jrpHspTioRqjyAxg4Txf2nSQDMjKe\",\"url\":\"https://example.com\"},\"address\":\"D6jAsjkrEUmi6YPZF29D4vHouqNvThX6Dn\"}",
+      "name": "jon.doge",
+      "sets": {
+        "address": "D6jAsjkrEUmi6YPZF29D4vHouqNvThX6Dn",
+        "url": "https://example.com"
+      }
+    },
+    {
+      "id": "protocol-twice-last-counts",
+      "ok": false,
+      "carrier": "inscription-body",
+      "body": "{\"p\":\"dns\",\"p\":\"at\",\"op\":\"reg\",\"name\":\"jon.doge\"}",
+      "reason": "The last p says at."
+    },
+    {
+      "id": "half-a-surrogate-pair-is-not-json",
+      "ok": false,
+      "carrier": "inscription-body",
+      "body": "{\"p\":\"dns\",\"op\":\"config\",\"name\":\"jon.doge\",\"content\":\"\\ud83d\"}",
+      "reason": "\u00a75.2."
+    }
+  ],
+  "look_keys_notes": "The look key of a name (spec 6.1): remove U+FE0E and U+FE0F, then NFC, then ASCII lowercase. Names with the same look key are twins. It never decides who owns a name.",
+  "look_keys": [
+    {
+      "id": "plain",
+      "name": "jon.doge",
+      "look": "jon.doge"
+    },
+    {
+      "id": "e-acute-one-character",
+      "name": "caf\u00e9.doge",
+      "look": "caf\u00e9.doge"
+    },
+    {
+      "id": "e-and-a-separate-accent",
+      "name": "cafe\u0301.doge",
+      "look": "caf\u00e9.doge"
+    },
+    {
+      "id": "heart-bare",
+      "name": "\u2764.doge",
+      "look": "\u2764.doge"
+    },
+    {
+      "id": "heart-as-phones-type-it",
+      "name": "\u2764\ufe0f.doge",
+      "look": "\u2764.doge"
+    },
+    {
+      "id": "heart-text-style",
+      "name": "\u2764\ufe0e.doge",
+      "look": "\u2764.doge"
+    },
+    {
+      "id": "keycap",
+      "name": "1\ufe0f\u20e3.doge",
+      "look": "1\u20e3.doge"
+    },
+    {
+      "id": "joined-emoji-keep-the-joiner",
+      "name": "\u2764\ufe0f\u200d\ud83d\udd25.doge",
+      "look": "\u2764\u200d\ud83d\udd25.doge"
+    },
+    {
+      "id": "accent-in-the-namespace",
+      "name": "jon.cafe\u0301",
+      "look": "jon.caf\u00e9"
+    },
+    {
+      "id": "two-accents-in-either-order",
+      "name": "e\u0302\u0323.doge",
+      "look": "\u1ec7.doge"
+    },
+    {
+      "id": "hangul-in-parts",
+      "name": "\u1100\u1161.doge",
+      "look": "\uac00.doge"
+    },
+    {
+      "id": "kelvin-sign",
+      "name": "\u212aelvin.doge",
+      "look": "kelvin.doge"
+    },
+    {
+      "id": "eth-keeps-its-case",
+      "name": "\u00d0oge.doge",
+      "look": "\u00d0oge.doge"
+    },
+    {
+      "id": "skin-tones-are-not-twins",
+      "name": "\ud83d\udc4d\ud83c\udffd.doge",
+      "look": "\ud83d\udc4d\ud83c\udffd.doge"
     }
   ],
   "sequences_notes": "Each sequence is applied in order. A, B are distinct owner addresses. 'h' is the block height, 'tx' the transaction index. A register ranks by its reveal (h, tx, 0) unless 'committed' is true: then it ranks by 'commit', the P2SH output its reveal spends, when that output confirmed at most W = 30 blocks earlier (spec 5.7). 'move' spends the register output to 'to' (null = an output no address can spend). A config listed with 'sameTxAsMove' rides in the transaction of the move before it. 'expect' is the name's state after the last step; 'records' {} means no records. A replay and a live indexer MUST reach the same 'expect'.",
@@ -276,7 +522,7 @@
           "h": 100,
           "tx": 1,
           "owner": "A",
-          "body": "{\"p\":\"dns\",\"op\":\"reg\",\"name\":\"jon.doge\",\"address\":\"D8mZsgKwmSQWYRPEMCcm8KzNFj1JVF5UpA\",\"content\":\"gm\"}"
+          "body": "{\"p\":\"dns\",\"op\":\"reg\",\"name\":\"jon.doge\",\"address\":\"D6jAsjkrEUmi6YPZF29D4vHouqNvThX6Dn\",\"content\":\"gm\"}"
         },
         {
           "op": "move",
@@ -307,7 +553,7 @@
           "h": 110,
           "tx": 3,
           "owner": "A",
-          "body": "{\"p\":\"dns\",\"op\":\"config\",\"name\":\"jon.doge\",\"address\":\"D8mZsgKwmSQWYRPEMCcm8KzNFj1JVF5UpA\"}"
+          "body": "{\"p\":\"dns\",\"op\":\"config\",\"name\":\"jon.doge\",\"address\":\"D6jAsjkrEUmi6YPZF29D4vHouqNvThX6Dn\"}"
         },
         {
           "op": "move",
@@ -354,7 +600,7 @@
           "h": 100,
           "tx": 1,
           "owner": "A",
-          "body": "{\"p\":\"dns\",\"op\":\"reg\",\"name\":\"jon.doge\",\"address\":\"D8mZsgKwmSQWYRPEMCcm8KzNFj1JVF5UpA\"}"
+          "body": "{\"p\":\"dns\",\"op\":\"reg\",\"name\":\"jon.doge\",\"address\":\"D6jAsjkrEUmi6YPZF29D4vHouqNvThX6Dn\"}"
         },
         {
           "op": "move",
@@ -390,7 +636,7 @@
           "owner": "B",
           "signer": "A",
           "sameTxAsMove": true,
-          "body": "{\"p\":\"dns\",\"op\":\"config\",\"name\":\"jon.doge\",\"address\":\"D8mZsgKwmSQWYRPEMCcm8KzNFj1JVF5UpA\"}"
+          "body": "{\"p\":\"dns\",\"op\":\"config\",\"name\":\"jon.doge\",\"address\":\"D6jAsjkrEUmi6YPZF29D4vHouqNvThX6Dn\"}"
         }
       ],
       "expect": {
@@ -448,7 +694,7 @@
           "tx": 3,
           "owner": "A",
           "signer": "B",
-          "body": "{\"p\":\"dns\",\"op\":\"config\",\"name\":\"jon.doge\",\"address\":\"D8mZsgKwmSQWYRPEMCcm8KzNFj1JVF5UpA\"}"
+          "body": "{\"p\":\"dns\",\"op\":\"config\",\"name\":\"jon.doge\",\"address\":\"D6jAsjkrEUmi6YPZF29D4vHouqNvThX6Dn\"}"
         }
       ],
       "expect": {
@@ -467,7 +713,7 @@
           "tx": 1,
           "owner": "A",
           "signer": "B",
-          "body": "{\"p\":\"dns\",\"op\":\"reg\",\"name\":\"jon.doge\",\"address\":\"D8mZsgKwmSQWYRPEMCcm8KzNFj1JVF5UpA\"}"
+          "body": "{\"p\":\"dns\",\"op\":\"reg\",\"name\":\"jon.doge\",\"address\":\"D6jAsjkrEUmi6YPZF29D4vHouqNvThX6Dn\"}"
         }
       ],
       "expect": {
@@ -496,7 +742,7 @@
           "h": 121,
           "tx": 2,
           "owner": "A",
-          "body": "{\"p\":\"dns\",\"op\":\"config\",\"name\":\"jon.doge\",\"address\":\"D8mZsgKwmSQWYRPEMCcm8KzNFj1JVF5UpA\"}"
+          "body": "{\"p\":\"dns\",\"op\":\"config\",\"name\":\"jon.doge\",\"address\":\"D6jAsjkrEUmi6YPZF29D4vHouqNvThX6Dn\"}"
         }
       ],
       "expect": {
@@ -1055,7 +1301,7 @@
         },
         "jonsite.doge": {
           "site": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbi0",
-          "address": "D8mZsgKwmSQWYRPEMCcm8KzNFj1JVF5UpA"
+          "address": "D6jAsjkrEUmi6YPZF29D4vHouqNvThX6Dn"
         }
       },
       "open": "jon.doge",
@@ -1071,7 +1317,7 @@
       "names": {
         "jon.doge": {
           "cname": "jonsite.doge",
-          "address": "D8mZsgKwmSQWYRPEMCcm8KzNFj1JVF5UpA"
+          "address": "D6jAsjkrEUmi6YPZF29D4vHouqNvThX6Dn"
         },
         "jonsite.doge": {
           "site": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbi0"
@@ -1082,7 +1328,7 @@
         "kind": "page",
         "from": "jonsite.doge",
         "value": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbi0",
-        "pay": "D8mZsgKwmSQWYRPEMCcm8KzNFj1JVF5UpA"
+        "pay": "D6jAsjkrEUmi6YPZF29D4vHouqNvThX6Dn"
       }
     },
     {

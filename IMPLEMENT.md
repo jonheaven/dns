@@ -11,7 +11,7 @@ You are here because a minter wrote a name into an OP_RETURN and the explorer sa
 This is not a Dogecoin name:
 
 ```text
-DNS1|reg|example.doge|D8mZsgKwmSQWYRPEMCcm8KzNFj1JVF5UpA
+DNS1|reg|example.doge|D6jAsjkrEUmi6YPZF29D4vHouqNvThX6Dn
 ```
 
 Hex of that prefix is `444e53317c7265677c` (`DNS1|reg|`). It sits in a nulldata output (`OP_RETURN`, script starting `6a`). Explorers that do not know the prefix file it as unknown embedded data. There is no inscription, so there is no `text/plain` body and no `application/json` body.
@@ -75,7 +75,11 @@ If the map is too big for one transaction, inscribe `{"map":{…}}` as a JSON fi
 
 A removed page needs a new full map. `/404` is the site’s own error page. [tools/site.mjs](tools/site.mjs) does all of this from a folder.
 
-Optional record keys, all ignored when omitted: `nostr` (64 hex or `npub1…`), `lightning` (`user@host` or `lnurl1…`), `addresses` (up to 8 extra Dogecoin pay-tos), `txt` (short free-form keys), `subdomains` (64 hex Merkle root of off-chain child labels). The root does not create `pay.jon.doge` on chain. A proof against that root is product, later.
+Optional record keys, all ignored when omitted: `nostr` (64 hex or `npub1…`), `lightning` (`user@host` or `lnurl1…`), `addresses` (up to 8 extra Dogecoin pay-tos), `txt` (short free-form keys). `subdomains` is reserved: do not offer it, and never resolve `pay.jon.doge` from it (spec §7).
+
+**A pay-to needs a correct checksum.** `address` and every entry of `addresses` is a mainnet address that starts with `D`, `9` or `A` and passes Base58Check. A mistyped one is ignored by every indexer, so check it before you inscribe. `isDogecoinAddress` in [reference/verify.mjs](reference/verify.mjs) does it.
+
+**Write each key once.** If a key is there twice, the last one counts. Use `address`, not `rev` as well.
 
 Two claims of the same name in one block: the earlier transaction wins. A config is judged after the spends in its own transaction, so a config that rides along with a transfer sticks only when its output pays the buyer and the buyer’s key signed it.
 
@@ -155,7 +159,9 @@ Accept the name only when all of these hold:
 - Namespace is not `bitmap` and does not start with `dogemap`.
 - Hero suffix for a product UI is `.doge`. Other suffixes are still valid names (`jon.eth` is a different name from `jon.doge`).
 
-Store and inscribe the lowercased form (`Jon.Doge` → `jon.doge`).
+Store and inscribe the lowercased form (`Jon.Doge` → `jon.doge`). Lowercase only `A-Z`: `Ð` and `ð` are different letters here, and most `toLowerCase()` functions merge them. Write the rest in NFC (`text.normalize('NFC')`).
+
+**Look for a twin.** `❤️.doge` can be typed two ways that look the same, and they are two names (spec §6.1). When the index answers with `twins`, tell the person before they pay for the claim. A wallet does the same before it sends to a name. `lookKey` in [reference/verify.mjs](reference/verify.mjs) makes the key they share.
 
 ## Done when
 
@@ -175,7 +181,9 @@ If the only new output is nulldata and the explorer says unknown protocol, the m
 - Count a config, a primary, or records in a JSON register only when the holder’s key signed the reveal (spec §5.8). Without the transaction in hand, do not apply records.
 - Ignore a DNS body that was finished by a later transaction (spec §5.0).
 - When the register output moves to a different owner, reset every record. A move to the same address keeps them (spec §5.3).
-- Check yourself against `vectors/conformance.json`: `vectors` for bodies, `sequences` for ownership and records over several blocks, `site_lookups` for paths in a site map, `site_folders` for maps that build on other maps, `opens` for what a name shows.
+- Check the checksum and version byte of every `address`, not its length (spec §7). Look again at the ones you stored before v1.8.
+- Return `twins` with a name: the other registered names with the same look key (spec §6.1). Keep only the names that differ from their own look key in a list; there are few.
+- Check yourself against `vectors/conformance.json`: `vectors` for bodies (`sets` is the records one writes), `look_keys` for twins, `sequences` for ownership and records over several blocks, `site_lookups` for paths in a site map, `site_folders` for maps that build on other maps, `opens` for what a name shows.
 
 ## Leave these alone
 

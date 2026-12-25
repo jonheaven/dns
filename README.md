@@ -36,7 +36,7 @@ Already have a record? `node tools/site.mjs check record.json` says in plain wor
 
 ## Open names without trusting anybody
 
-[`browser/doge-browser.html`](browser/doge-browser.html) is a web browser in one 43 KB file. Open it from your disk or inscribe it: it needs no app and no server of its own. Type a name and it shows the site, then shows what it proved, on your own device:
+[`browser/doge-browser.html`](browser/doge-browser.html) is a web browser in one 45 KB file. Open it from your disk or inscribe it: it needs no app and no server of its own. Type a name and it shows the site, then shows what it proved, on your own device:
 
 - **The files are the chain’s.** An inscription’s id is a hash of its bytes, so a host can’t swap one.
 - **The holder set the site.** It checks the signature on the record against the address that holds the name.
@@ -79,7 +79,7 @@ Keys the spec doesn’t know are ignored, so your own features can ride in the s
 
 | | |
 | --- | --- |
-| [spec.md](spec.md) | The full rules, now v1.7, with a changelog at the end |
+| [spec.md](spec.md) | The full rules, now v1.8, with a changelog at the end |
 | [committed-envelope.md](committed-envelope.md) | How a name is inscribed so nobody can change it on the way |
 | [bitwork.md](bitwork.md), [rarity.md](rarity.md) | Optional extras: vanity ids, rarity tiers |
 | [examples/](examples), [schemas/](schemas) | Records to copy, and JSON schemas |

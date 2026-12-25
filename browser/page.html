@@ -18,7 +18,7 @@ header{border-bottom:1px solid var(--line);padding:.5rem .75rem}
 #bar button{min-width:2.6rem}
 #address{flex:1;min-width:0;border:1px solid var(--line);border-radius:999px;background:var(--panel);padding:.45rem 1rem}
 #care{margin:.3rem .3rem 0;font-size:.9rem}
-#via{margin:.3rem .3rem 0;color:var(--soft);font-size:.9rem}#via:empty{display:none}
+#via{margin:.3rem .3rem 0;color:var(--soft);font-size:.9rem}#via:empty,#twin:empty{display:none}#twin{margin:.3rem .3rem 0;font-weight:600}
 #panel{margin:.4rem .3rem 0;font-size:.9rem}
 summary{cursor:pointer;color:var(--soft)}
 #badge{font-weight:600;margin-left:.5rem}#badge.good{color:var(--good)}#badge.part{color:var(--gold)}#badge.wrong{color:var(--bad)}
@@ -48,6 +48,7 @@ h1{font-size:1.6rem;line-height:1.2;margin:0 0 .6rem;text-wrap:balance}
 <button>Open</button>
 </form>
 <p id="via"></p>
+<p id="twin" role="alert"></p>
 <p id="care" hidden>Made by the name’s holder, not by this browser. Never type wallet words, keys or passwords into a site.</p>
 <details id="panel">
 <summary>How do I know this is real?<span id="badge" role="status" hidden></span></summary>
