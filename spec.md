@@ -159,6 +159,8 @@ jon.doge
 
 Indexers MUST treat this as a register with empty records. No config fields.
 
+Minters SHOULD claim this way, and write records in a config afterwards (§5.3). The inscription that is the name can never change, and it goes to every later owner. In plain text it is only the name. A JSON register (§5.2) carries its first records in it forever, also after they are replaced or the name is sold. Both are valid.
+
 ### 5.2 JSON register (advanced mint)
 
 ```json
@@ -171,7 +173,7 @@ Indexers MUST treat this as a register with empty records. No config fields.
   "site": "<inscription_id>",
   "avatar": "<inscription_id>",
   "content": "hello from chain",
-  "cname": "jon.doge"
+  "cname": "jonsite.doge"
 }
 ```
 
@@ -547,7 +549,7 @@ Wallet: Wow Local Browser Wallet. Sign with `signInscriptionTxs` (P2SH commit �
 - Stolen keys transfer the name. Same as any Doginal.
 - Anyone can inscribe to the holder. Only the holder’s signature writes records (§5.8). Without that rule a gift could replace a name’s `address` and take its payments.
 - A sale resets the records (§5.3). A seller cannot leave an `address` record behind to catch the buyer’s payments.
-- `url` / `site` can phish. The gateway MUST show the destination before an automatic redirect on first visit in a session, and MUST sandbox on-chain HTML (`iframe` sandbox).
+- `url` / `site` can phish. The gateway MUST show where a `url` goes and let the visitor continue (§7.3). It MUST NOT redirect on its own, and MUST sandbox on-chain HTML (`iframe` sandbox).
 - Live probes MUST block loopback, RFC1918, link-local, and metadata IPs (SSRF).
 - A site map runs inscribed HTML. Every file of it MUST get the same sandbox as a single-page `site`.
 - Config from a non-owner is ignored (not an error that forks the name).
@@ -615,7 +617,7 @@ Works on unminted names. Not an on-chain field. See [`rarity.md`](rarity.md)
 
 ## 16. Changelog
 
-- **2026-12-25, no rule change.** §1 and §2 say how old the names are. The status said “launch draft” for names that have been on chain since February 2023. §7 says out loud that a `url` with no `http://` or `https://` is ignored, with a test case.
+- **2026-12-25, no rule change.** §1 and §2 say how old the names are. The status said “launch draft” for names that have been on chain since February 2023. §7 says out loud that a `url` with no `http://` or `https://` is ignored, with a test case. §5.1 says why plain text is the normal mint. §11 now matches §7.3: no automatic redirect. The §5.2 example no longer names itself as its alias.
 
 - **v1.6 (2026-12-24).** §7.3: what a name opens, in order, the same in every client. It gives `cname` a defined meaning (it was a hint) and keeps payments out of it. `reference/resolve.mjs` implements it. Nothing changes for indexers: names, owners and stored records are the same.
 
