@@ -1,42 +1,60 @@
-# DNS — Dogecoin Names System
+# ÐNS: names and websites on Dogecoin
 
-A `.doge` name is a Doginals inscription. The first valid inscription wins, and holding that inscription output is owning the name. The carrier is an `ord` inscription (P2SH commit → reveal), not an OP_RETURN.
+Own `jon.doge` the way you own a coin. Put a website on it that nobody can delete. Change it whenever you like, with the same key that holds the name.
 
-**Implementing a minter?** Read [IMPLEMENT.md](IMPLEMENT.md) before [spec.md](spec.md). An OP_RETURN `DNS1|reg|<name>|<address>` does not register a name. Explorers call that output “Data Embedded in Transaction with Unknown Protocol.” The name has to be the body of an `ord` inscription (P2SH commit → reveal).
+People have inscribed names on Dogecoin since February 2023. This repo holds the rules those names follow, a tool that puts a site on one, a browser that opens them, and code to copy into your own app. All of it is public domain.
 
-| | |
-| ---: | --- |
-| **Version** | v1.7 (see the changelog at the end of [spec.md](spec.md)) |
-| **Class** | Transferable name object + site records |
-| **Payload** | Doginals inscription: plain `label.namespace` or JSON `"p": "dns"` |
-| **User-facing name** | ÐNS · Dogecoin Names System · `.doge` names |
-| **Protocol / wire identifier** | `p: "dns"` · hero suffix `.doge` |
-| **Source of truth** | [spec.md](spec.md), with test cases in [vectors/conformance.json](vectors/conformance.json) |
-| **Carrier** | [committed-envelope.md](committed-envelope.md) · [bitwork.md](bitwork.md) (optional) |
-| **Rarity** | [rarity.md](rarity.md) — trait → score → tier (`rarity-v1`) |
-| **Indexer** | dogex `/api/dns/*` and `/api/doginals/dns/*` |
-| **Product** | [doginals.lol/names](https://doginals.lol/names) · mirror `/dns` · gateway `/n/jon.doge` |
-| **Wallet** | Wow Local Browser Wallet (`signInscriptionTxs` / `publishDnsOnChain`) |
+**See one:** `wizard.dog` has opened an on-chain picture since October 2026: [doginals.lol/n/wizard.dog](https://doginals.lol/n/wizard.dog).
 
-People have inscribed names on Dogecoin since February 2023. This repo writes down the rules those names follow, and the records a holder can add to one. Names from before this document are valid as they are.
+## Put a site on your name
 
-DNS is a **first-come inscription** of a human-readable name (`jon.doge`). The inscription UTXO **is** the name. Transfer the UTXO, transfer the name. Point it at a website, an on-chain HTML inscription, or a Dogecoin address.
+You need [Node](https://nodejs.org) and this repo. The tool never asks for a key. It writes files, and you inscribe them with any wallet you like.
 
-It is **not** ÐN05 (Nostr localpart), **not** Ð𝕏 (X handle bind), and **not** an OP_RETURN lease. Those protocols are identity statements. A `.doge` name is a holdable object.
-
-### Put a site on a name
-
-A name’s site is one of its records. Inscribe your pages, then inscribe this from the address that holds the name:
-
-```json
-{"p":"dns","op":"config","name":"jon.doge","map":{"/":"<inscription_id>","/about":"<inscription_id>"}}
+```
+node tools/site.mjs new my-site          a small starter site, 1.4 KB
+node tools/site.mjs preview my-site      look at it on your computer
+node tools/site.mjs status my-site       what to inscribe, and what would break
+node tools/site.mjs add my-site about.html <its inscription id>
+node tools/site.mjs build my-site jon.doge
 ```
 
-**Building a site tool, arcade, browser or wallet?** You do not need a protocol of your own. Unknown keys are ignored, so your features can ride in the same body, and an existing site manifest becomes a DNS config by changing `p` and adding `op`. See [spec §7.2](spec.md#72-building-on-dns-from-another-tool).
+The last step writes one small record. Inscribe it from the address that holds the name, and the site is live:
 
-### Open names in your browser, arcade or wallet
+```json
+{"p":"dns","op":"config","name":"jon.doge","map":{"/":"<inscription id>","/about.html":"<inscription id>"}}
+```
 
-Copy [`reference/resolve.mjs`](reference/resolve.mjs). It is one file, has no dependencies, is in the public domain, and works with any index:
+**Changing a page costs one page.** After the first time, the record only lists what changed and builds on the map you already have:
+
+```json
+{"p":"dns","op":"config","name":"jon.doge","map":{"/about.html":"<new id>","/*":"<id of your first map>"}}
+```
+
+**Want somebody else to run the site?** Keep the name in a cold wallet and set `"cname": "jon-site.doge"` on it once. Whoever holds `jon-site.doge` can then change the site, and can never touch `jon.doge`.
+
+Already have a record? `node tools/site.mjs check record.json` says in plain words whether it is right.
+
+## Open names without trusting anybody
+
+[`browser/doge-browser.html`](browser/doge-browser.html) is a web browser in one 43 KB file. Open it from your disk or inscribe it: it needs no app and no server of its own. Type a name and it shows the site, then shows what it proved, on your own device:
+
+- **The files are the chain’s.** An inscription’s id is a hash of its bytes, so a host can’t swap one.
+- **The holder set the site.** It checks the signature on the record against the address that holds the name.
+- **The holder holds the name.** It checks the coin.
+
+If one of those is false, it stops and says so.
+
+**What it can’t prove alone:** that nobody claimed the name earlier, or that no newer record exists. One index could hide that. So it asks as many indexes as you give it and tells you when they disagree. One honest index is enough to expose the others. Running your own node is still the strongest check, and then you can point the browser at that.
+
+## Add names to your app
+
+You don’t need a protocol of your own for sites. Copy these files. Neither has dependencies, and both work with any index.
+
+| File | What it does |
+| --- | --- |
+| [`reference/resolve.mjs`](reference/resolve.mjs) | A name and a path in, the thing to show out |
+| [`reference/verify.mjs`](reference/verify.mjs) | Checks files, records and holders from raw transactions |
+| [`vectors/conformance.json`](vectors/conformance.json) | Test cases for your own version |
 
 ```js
 import { openName } from './resolve.mjs';
@@ -48,15 +66,28 @@ const shown = await openName('jon.doge', '/about', {
 // { kind: 'page', name: 'jon.doge', from: 'jon.doge', id: '…i0' }
 ```
 
-The steps it follows, and what your app has to do to show the result safely, are in [spec §7.3](spec.md#73-what-a-name-opens-normative).
+Keys the spec doesn’t know are ignored, so your own features can ride in the same record: [spec §7.2](spec.md#72-building-on-dns-from-another-tool). How to show a site safely: [spec §7.3](spec.md#73-what-a-name-opens-normative).
 
-### Naming (informative)
+**Registering names or running an index?** Start with [IMPLEMENT.md](IMPLEMENT.md).
 
-- **Display name:** **ÐNS** (Dogecoin Names System) — *Names*, not Name (SNS-aligned)
-- **Product copy:** `.doge` names · `jon.doge`
-- **Repository:** [github.com/jonheaven/dns](https://github.com/jonheaven/dns)
-- **On-chain marker:** `"p": "dns"` (JSON) or plain-text `label.namespace`
-- **Product paths:** `/names` (primary) · `/dns` (mirror) · `/n/:name` (gateway)
+## The rules in short
+
+- A name is a Doginals inscription: `jon.doge` as plain text, or JSON with `"p": "dns"`. The first valid one wins.
+- Whoever holds that inscription’s coin holds the name. Send the coin and the name goes with it.
+- Records count only when the holder’s key signed them.
+- An OP_RETURN does not register a name. Neither does a file that merely mentions one.
+
+| | |
+| --- | --- |
+| [spec.md](spec.md) | The full rules, now v1.7, with a changelog at the end |
+| [committed-envelope.md](committed-envelope.md) | How a name is inscribed so nobody can change it on the way |
+| [bitwork.md](bitwork.md), [rarity.md](rarity.md) | Optional extras: vanity ids, rarity tiers |
+| [examples/](examples), [schemas/](schemas) | Records to copy, and JSON schemas |
+| Where it runs today | [doginals.lol/names](https://doginals.lol/names), the Wow wallet, and the dogex index |
+
+Names here are not Nostr names, X handles or leases. A name is an object you hold.
+
+Run every test: `node --test`
 
 ## License
 

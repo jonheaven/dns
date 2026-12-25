@@ -67,6 +67,14 @@ example.doge
 
 If the map is too big for one transaction, inscribe `{"map":{…}}` as a JSON file of its own and send `"site":"<that id>"`. Coming from another site format, read spec §7.2: it is a change of two keys.
 
+**One page changed.** List only that page and point `"/*"` at the map you already have. Always point at the full map, not at the last small one, so readers open two maps however often the site is edited:
+
+```json
+{"p":"dns","op":"config","name":"example.doge","map":{"/about":"<new id>","/*":"<id of the full map>"}}
+```
+
+A removed page needs a new full map. `/404` is the site’s own error page. [tools/site.mjs](tools/site.mjs) does all of this from a folder.
+
 Optional record keys, all ignored when omitted: `nostr` (64 hex or `npub1…`), `lightning` (`user@host` or `lnurl1…`), `addresses` (up to 8 extra Dogecoin pay-tos), `txt` (short free-form keys), `subdomains` (64 hex Merkle root of off-chain child labels). The root does not create `pay.jon.doge` on chain. A proof against that root is product, later.
 
 Two claims of the same name in one block: the earlier transaction wins. A config is judged after the spends in its own transaction, so a config that rides along with a transfer sticks only when its output pays the buyer and the buyer’s key signed it.
@@ -80,6 +88,8 @@ The Dogecoin address that holds the **register** inscription is the owner. JSON 
 ## If you open names
 
 A browser, gateway or arcade follows spec §7.3: the name’s own `url`, then its own `site`, then one step through `cname`, then a page drawn from its records. [reference/resolve.mjs](reference/resolve.mjs) does it with any index; copy it. Never take a pay-to from an alias, show both names when a site came from one, and sandbox every inscribed page.
+
+To check what an index tells you, use [reference/verify.mjs](reference/verify.mjs) with raw transactions from any explorer. [browser/](browser) shows both files at work, with words you can reuse for what is proved and what is not.
 
 ## Envelope bytes
 
@@ -165,7 +175,7 @@ If the only new output is nulldata and the explorer says unknown protocol, the m
 - Count a config, a primary, or records in a JSON register only when the holder’s key signed the reveal (spec §5.8). Without the transaction in hand, do not apply records.
 - Ignore a DNS body that was finished by a later transaction (spec §5.0).
 - When the register output moves to a different owner, reset every record. A move to the same address keeps them (spec §5.3).
-- Check yourself against `vectors/conformance.json`: `vectors` for bodies, `sequences` for ownership and records over several blocks, `site_lookups` for paths in a site map, `opens` for what a name shows.
+- Check yourself against `vectors/conformance.json`: `vectors` for bodies, `sequences` for ownership and records over several blocks, `site_lookups` for paths in a site map, `site_folders` for maps that build on other maps, `opens` for what a name shows.
 
 ## Leave these alone
 
