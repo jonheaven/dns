@@ -1,6 +1,6 @@
 # DNS — Dogecoin Names System
 
-**Version:** v1.5 — only the holder's signature writes records; a name can hold a site of many pages  
+**Version:** v1.5.1 — only the holder's signature writes records; a name can hold a site of many pages  
 **Ordering:** commit-first (§5.7) — one rule, no activation height  
 **Status:** Launch draft — registration carrier is normative  
 **Last Updated:** 2026-12-24  
@@ -69,7 +69,7 @@ Bitcoin sats names put the name in an `ord` **witness** inscription. Dogecoin na
 - Cheap FCFS from chain data; no registrar account.
 - Point a name at a website or an on-chain HTML inscription (`jon.doge` as a site).
 - Honor names already inscribed as plain `label.namespace`.
-- Deterministic indexers: dogex is the reference.
+- Deterministic indexers. This document and its vectors decide; dogex is one implementation of them.
 
 ### Non-Goals
 
@@ -90,7 +90,7 @@ Dogecoin Core rejects a Bitcoin tapscript envelope in a legacy scriptSig (`OP_FA
 
 The mint that creates the inscription is two transactions:
 
-1. **Commit.** One output pays a P2SH: `OP_HASH160 <HASH160(redeemScript)> OP_EQUAL`. With the reference redeem below that hash commits to the reveal **key only**, not to the inscription pushes (see the warning after the redeem). With the committed redeem from `committed-envelope.md` (Doginals spec set) it commits to the exact pushes.
+1. **Commit.** One output pays a P2SH: `OP_HASH160 <HASH160(redeemScript)> OP_EQUAL`. With the reference redeem below that hash commits to the reveal **key only**, not to the inscription pushes (see the warning after the redeem). With the committed redeem from [committed-envelope.md](committed-envelope.md) it commits to the exact pushes.
 2. **Reveal.** Spend that output. `vin[0].scriptSig` is **push-only**. Dogecoin historical indexers read **`vin[0].scriptSig` only**, so one reveal carries one name. The inscription id is `<reveal-txid>i0`. The address that receives the reveal’s inscription output (reference wallets use vout 0) is the owner.
 
 Reference redeem script for the partial that holds the envelope pushes (`n` = how many pushes are in that partial, not how many bytes are in the name):
@@ -99,7 +99,7 @@ Reference redeem script for the partial that holds the envelope pushes (`n` = ho
 <33-byte compressed pubkey> OP_CHECKSIGVERIFY OP_DROP×n OP_TRUE
 ```
 
-> **This redeem does not bind the name.** `OP_DROP` discards every push and a legacy signature never covers a scriptSig, so whoever relays or mines the reveal can swap the envelope pushes (same count) and the transaction stays valid. A config's records can be rewritten in flight this way. Wallets SHOULD use the **committed redeem** instead (one `<literal> OP_EQUALVERIFY` or `OP_HASH160 <h> OP_EQUALVERIFY` per push, `committed-envelope.md` (Doginals spec set)). The scriptSig layout is the same, so every indexer that reads this section reads both. Only committed reveals rank by their commit (§5.7); a classic reveal ranks by its reveal.
+> **This redeem does not bind the name.** `OP_DROP` discards every push and a legacy signature never covers a scriptSig, so whoever relays or mines the reveal can swap the envelope pushes (same count) and the transaction stays valid. A config's records can be rewritten in flight this way. Wallets SHOULD use the **committed redeem** instead (one `<literal> OP_EQUALVERIFY` or `OP_HASH160 <h> OP_EQUALVERIFY` per push, [committed-envelope.md](committed-envelope.md)). The scriptSig layout is the same, so every indexer that reads this section reads both. Only committed reveals rank by their commit (§5.7); a classic reveal ranks by its reveal.
 
 Reveal `scriptSig`, in order:
 
@@ -137,7 +137,9 @@ Indexers MUST also accept the classic single-chunk form, so older inscriptions s
 PUSH("ord") PUSH(content-type) PUSH(0x00) PUSH(body)
 ```
 
-Chunks longer than one piece use the same multipart rules: parts count `N`, then `N` pairs of a descending countdown and a data push (countdown starts at `N-1` and ends at `0`). A short name is one chunk. Do not split a name across reveals.
+Chunks longer than one piece use the same multipart rules: parts count `N`, then `N` pairs of a descending countdown and a data push (countdown starts at `N-1` and ends at `0`). A short name is one chunk.
+
+**One inscription, one transaction.** Doginals can also spread one large body over a chain of transactions. A DNS inscription MUST NOT: a register, config or primary counts only when its whole body is in the `vin[0].scriptSig` of one reveal. Indexers MUST ignore one that is finished by a later transaction. An indexer can then judge every body from a single transaction, and a replay agrees with a live indexer. About 1,270 bytes of body fit with the committed redeem, which is room for every normal record and a site map of roughly 15 pages. A larger map is a file of its own (§7.1), and that file may span as many transactions as it needs.
 
 Broadcast **commit, then reveal**, to Dogecoin Core (`sendrawtransaction` or a proxy that forwards to Core). Wait until Core returns the commit txid before broadcasting the reveal — the reveal spends the commit. A txid from a public relay that never appears in `getrawtransaction` is not a mint.
 
@@ -175,7 +177,9 @@ The records in a JSON register count only when the owner signed the reveal (§5.
 
 Required: `p` = `"dns"`, `op` = `"register"` or `"reg"`, `name` a valid name. All record fields are optional. Omit `address` unless the minter is setting a pay-to that can differ from the holder.
 
-`rev` is an alias of `address` (pay-to, not owner). `relay` is an alias of `site`. `website` is an alias of `url`. `insc` / `html` are aliases of `site`. A trailing comma before `}` is accepted.
+`rev` is an alias of `address` (pay-to, not owner). `relay` is an alias of `site`. `website` is an alias of `url`. `insc` / `html` are aliases of `site`. A trailing comma directly before `}` or `]` is accepted.
+
+Indexers MUST ignore keys they do not know. That is how a tool adds its own data without a new protocol (§7.2).
 
 ### 5.3 JSON config (update records)
 
@@ -255,14 +259,14 @@ This is the one ordering rule for every register, from genesis. Pure reveal orde
 
 **Priority key** of a register, compared as a tuple, lower first:
 
-- `(commit_height, commit_tx_index, commit_vout)` when the reveal is a single-transaction inscription, `vin[0]` is a committed reveal (`committed-envelope.md` (Doginals spec set) §3), and the output it spends confirmed at most **W = 30** blocks before the reveal;
+- `(commit_height, commit_tx_index, commit_vout)` when the reveal is a single-transaction inscription, `vin[0]` is a committed reveal ([committed-envelope.md](committed-envelope.md) §3), and the output it spends confirmed at most **W = 30** blocks before the reveal;
 - otherwise `(reveal_height, reveal_tx_index, 0)`.
 
 **Committed reveal (clarified 2026-11-30).** `vin[0]` counts as a committed reveal only when (a) its redeem is the committed lock with a **compressed 33-byte key** (`02`/`03`), and (b) the output it spends is exactly `OP_HASH160 <HASH160(redeem)> OP_EQUAL`. Rule (b) never changes a result in practice (only P2SH commits are looked up, and spending P2SH forces the redeem to hash to the commit), but indexers MUST check it explicitly. Rule (a) is new: a register whose lock used an uncompressed key now ranks by its reveal. Existing rows are not rewritten until an indexer reindexes. The same lock rules apply to Ðatomicals ([jonheaven/datomicals](https://github.com/jonheaven/datomicals) spec §4).
 
 **Rule.** A register for a free name wins. For a taken name, it wins (and the existing register becomes a missed claim) only when its key is lower than the existing row's key and the tip has not passed `existing_key_height + W` (the row is still **pending**). Once a row is past that height it is **final**: no later reveal could still out-rank it, because a commit older than `W` blocks no longer gives priority. Final rows are never displaced. A register with no qualifying commit simply carries its reveal key, so reveal order still decides between such registers.
 
-**Bitwork.** A JSON register MAY carry `"bitworkc"` (commit txid) and/or `"bitworkr"` (reveal txid), `bitwork.md` (Doginals spec set). A claim the txid does not meet voids the register (logged, not a name). Apps MAY show the commit txid's leading zeros as a badge.
+**Bitwork.** A JSON register MAY carry `"bitworkc"` (commit txid) and/or `"bitworkr"` (reveal txid), [bitwork.md](bitwork.md). A claim the txid does not meet voids the register (logged, not a name). Apps MAY show the commit txid's leading zeros as a badge.
 
 **Wallets** SHOULD broadcast the commit, wait for one confirmation, then broadcast the reveal. Before the reveal is public nobody can learn the name; after the commit confirms nobody can get an earlier commit.
 
@@ -384,9 +388,12 @@ A site map is a JSON inscription with a `map` object: which inscription answers 
 - `map` has 1 to 2,000 entries. Every key starts with `/`, is at most 256 UTF-8 bytes, and has no whitespace, control character, `?`, `#`, `\`, or `.` / `..` segment. Every value is an inscription id. One bad entry voids the whole map.
 - A config or JSON register with a valid `map` and no `site` key sets the `site` record to **its own inscription id**. If `site` is present, `site` wins, and `"site":""` clears.
 - `site` MAY also point at any JSON inscription with a valid `map`, whatever its `p`. A large map is inscribed as a file of its own and `site` points at it. ARCADE’s `p:"deploy"` manifests are read this way, except for entries that come from its `mount` field.
+- A reader takes the map from a DNS body exactly as an indexer does: the trailing commas of §5.2 are fine, and a `map` inside the `config` object of §5.3 counts when there is none at the top level.
 - When `site` names an inscription with no valid map, that inscription is the site, as before.
 
-**Lookup.** For `/`: `map["/"]`, then the path in the manifest’s optional `entry` string, then `/index.html`. For any other path: the exact path, the path without a trailing `/`, that plus `.html`, that plus `/index.html`. Otherwise not found.
+**Lookup.** For `/`: `map["/"]`, then the path in the body’s optional `entry` string (a missing leading `/` is added), then `/index.html`. For any other path: the exact path, the path without a trailing `/`, that plus `.html`, that plus `/index.html`. Otherwise not found.
+
+`vectors/conformance.json` has these lookups as `site_lookups`.
 
 An inscription never changes, so a map is one finished version of a site. Changing a page is a new inscription and a new map. Going back is pointing `site` at the old map. After a sale the `site` record resets like every other (§5.3); the buyer may point at the old map again.
 
@@ -395,11 +402,48 @@ A gateway SHOULD serve a map from a path that ends in `/`, so relative links bet
 `tlsa` is optional. It carries DANE TLSA associations (RFC 6698 / RFC 7671 presentation form) for the
 HTTPS server behind `url`, or for a local TLS helper that serves `https://<name>` (§10, §15). A client
 that supports it MUST NOT accept a certificate that matches none of the entries; a client that does not
-support it ignores it. It is a record like the others: it changes nothing about who owns the name, and an
+support it ignores it (dogex does not store it yet). It is a record like the others: it changes nothing about who owns the name, and an
 invalid value is ignored like any other invalid record field. Example:
 `"tlsa":["3 1 1 0c72ac70b745ac19998811b131d662c9ac69dbdbe7cb23e5b514b56664c5d3d6"]`.
 
 `subdomains` is optional and off by default. It commits a Merkle root of child labels (`pay` under `jon.doge` → `pay.jon.doge` as a proof, not as a second L1 name). Resolving a child is a proof against that root. Indexers store the root and do not walk children. A name with no root has no subhandles. This is the Spaces-style scale hatch: pure FCFS names ignore it, and it is not a namespace the indexer sells.
+
+### 7.2 Building on DNS from another tool
+
+A site builder, arcade, browser or wallet can put its own features on a name without a new protocol.
+
+**`p` names the protocol. `op` names the action.** Sats Names writes `{"p":"sns","op":"reg"}` and DRC-20 writes `{"p":"drc-20","op":"deploy"}`. One look at `p` tells an indexer whether a body is its business. An action in `p`, such as `"p":"deploy"`, says what to do but not whose rules apply, and any protocol that deploys something could claim it. A site for a DNS name is a record of that name, so it is `"p":"dns","op":"config"`.
+
+Keeping the site in the name’s own records also means one answer to each question. The same signature rule covers the site and the pay-to (§5.8). The same sale resets both (§5.3). The newest config wins, with no second list to compare it to.
+
+**From a site manifest to a DNS config.** A manifest that already has `name` and `map` needs two changes: `p` becomes `dns`, and `op` is `config`.
+
+```json
+{
+  "p": "dns",
+  "op": "config",
+  "name": "jon.doge",
+  "v": 2,
+  "entry": "/index.html",
+  "map": {
+    "/index.html": "<inscription_id>",
+    "/about.html": "<inscription_id>"
+  },
+  "sha256": { "/index.html": "<hex>" }
+}
+```
+
+| Manifest key | In DNS |
+| --- | --- |
+| `name`, `map`, `entry` | Read as they are (§7.1) |
+| `v`, `sha256`, any other key | Ignored by indexers, free for the tool’s own use. An inscription id already fixes the bytes of a file |
+| `mount` (another manifest under a path) | Not read. List those files in `map`; it can name any inscription |
+| “Adopt the old site” after a sale | `{"p":"dns","op":"config","name":"jon.doge","site":"<id of the old map>"}` |
+| Pages as text inside the record | Inscribe each page and list it in `map` |
+
+The other rules are the ones every config follows: the holder’s key signs the reveal (§5.8) and the body fits one transaction (§5.0). To support both formats while moving over, point `site` at the manifest already on chain.
+
+**New keys.** Pick a key another tool will not pick, such as `mytool_theme`. For a small value that every DNS indexer should store and return, use `txt`. A key that other software must understand belongs in this document: open an issue at <https://github.com/jonheaven/dns/issues>.
 
 ---
 
@@ -448,18 +492,18 @@ Chain truth:
 
 ---
 
-## 10. Product (command.dog + web-com)
+## 10. Product (command.dog + doginals.lol)
 
 command.dog MAY probe `url` (HEAD/GET, short timeout, no private IPs) and attach `live: true|false` to a directory. That probe is **not** chain truth.
 
-Storefront (`dogespecs/web-com`):
+Storefront ([doginals.lol](https://doginals.lol)):
 
 - `/names` — search, register, recent claim feed, explore, my names (primary)
 - `/names/stats` — holder, pattern, and missed-FCFS audit
 - `/names/:name` — name profile + point-at-site. The name is shown as the same domain card as the inscription page, including how many later claims missed FCFS
 - `/dns` · `/dns/:name` — same product (tech mirror)
-- `/n/:name` — gateway
-- `/n/:name` — gateway: redirect to `url`, or iframe `/cdn/content/:site`
+- `/n/:name` and `/n/:name/<path>` — gateway: show where `url` goes before following it, or frame the `site` inscription or site map; with neither, a page drawn from the records
+- `/names/page?name=:name` — the holder edits that page or builds a site; saving is a config inscription (§5.3)
 
 A local TLS helper that makes `https://jon.doge` open in the address bar is **optional product**, not protocol. v1 MUST work with the HTTPS gateway alone.
 
@@ -539,9 +583,12 @@ Works on unminted names. Not an on-chain field. See [`rarity.md`](rarity.md)
 - Subnames as child inscriptions (`pay.jon.doge` on L1). The optional `subdomains` Merkle root is the scale path; proof checks are product, not a second indexer
 - On-chain proof verification of that root (v1.2 stores the commitment only)
 - Escrow / atomic accept-offer settlement
+- A second key that may publish a site but not sell the name, so the name can stay in cold storage
 - Empirical `#rank / supply` sort among taken names (dogex publishes remaining ASCII supply per namespace and length; it does not order one name ahead of another)
 
 ## 16. Changelog
+
+- **v1.5.1 (2026-12-24).** Clarifies; no new record and no new operation. §5.0: a DNS inscription counts only when its whole body is in one reveal transaction. The text already said not to split a name; replays never read split bodies, and dogex’s live indexer did. §5.2: unknown keys are ignored. §7.1: how a reader takes a map from a DNS body. New §7.2 for other tools, with the change from a site manifest to a config. `committed-envelope.md` and `bitwork.md`, which this text depends on, are now in this repo with their vectors.
 
 - **v1.5 (2026-12-24).** Two changes. (1) §5.8: configs, primaries and the records in a JSON register count only when the holder’s own key signed the reveal. Before this, a config counted if it landed at the holder’s address, whoever made it. Which names exist and who owns them does not change. Indexers MUST replay to drop records that nobody signed. (2) §7.1: `map`, for a site of many inscriptions on one name. `vectors/conformance.json`: `buyer-config-in-the-transfer-sticks` is replaced by four sequences that cover the signature rule.
 

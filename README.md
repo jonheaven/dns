@@ -6,26 +6,37 @@ A `.doge` name is a Doginals inscription. The first valid inscription wins, and 
 
 | | |
 | ---: | --- |
-| **Version** | v1.2 records + ordering |
+| **Version** | v1.5.1 (see the changelog at the end of [spec.md](spec.md)) |
 | **Class** | Transferable name object + site records |
 | **Payload** | Doginals inscription: plain `label.namespace` or JSON `"p": "dns"` |
 | **User-facing name** | ÐNS · Dogecoin Names System · `.doge` names |
 | **Protocol / wire identifier** | `p: "dns"` · hero suffix `.doge` |
-| **Source of truth** | [spec.md](spec.md) |
+| **Source of truth** | [spec.md](spec.md), with test cases in [vectors/conformance.json](vectors/conformance.json) |
+| **Carrier** | [committed-envelope.md](committed-envelope.md) · [bitwork.md](bitwork.md) (optional) |
 | **Rarity** | [rarity.md](rarity.md) — trait → score → tier (`rarity-v1`) |
 | **Indexer** | dogex `/api/dns/*` and `/api/doginals/dns/*` |
-| **Product** | [dogex.dog/names](https://dogex.dog/names) · mirror `/dns` · gateway `/n/jon.doge` |
+| **Product** | [doginals.lol/names](https://doginals.lol/names) · mirror `/dns` · gateway `/n/jon.doge` |
 | **Wallet** | Wow Local Browser Wallet (`signInscriptionTxs` / `publishDnsOnChain`) |
 
 DNS is a **first-come inscription** of a human-readable name (`jon.doge`). The inscription UTXO **is** the name. Transfer the UTXO, transfer the name. Point it at a website, an on-chain HTML inscription, or a Dogecoin address.
 
 It is **not** ÐN05 (Nostr localpart), **not** Ð𝕏 (X handle bind), and **not** an OP_RETURN lease. Those protocols are identity statements. A `.doge` name is a holdable object.
 
+### Put a site on a name
+
+A name’s site is one of its records. Inscribe your pages, then inscribe this from the address that holds the name:
+
+```json
+{"p":"dns","op":"config","name":"jon.doge","map":{"/":"<inscription_id>","/about":"<inscription_id>"}}
+```
+
+**Building a site tool, arcade, browser or wallet?** You do not need a protocol of your own. Unknown keys are ignored, so your features can ride in the same body, and an existing site manifest becomes a DNS config by changing `p` and adding `op`. See [spec §7.2](spec.md#72-building-on-dns-from-another-tool).
+
 ### Naming (informative)
 
 - **Display name:** **ÐNS** (Dogecoin Names System) — *Names*, not Name (SNS-aligned)
 - **Product copy:** `.doge` names · `jon.doge`
-- **Repository path:** `spec/protocols/dns/` · public copy [github.com/jonheaven/dns](https://github.com/jonheaven/dns)
+- **Repository:** [github.com/jonheaven/dns](https://github.com/jonheaven/dns)
 - **On-chain marker:** `"p": "dns"` (JSON) or plain-text `label.namespace`
 - **Product paths:** `/names` (primary) · `/dns` (mirror) · `/n/:name` (gateway)
 

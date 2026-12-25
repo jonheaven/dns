@@ -1,0 +1,11 @@
+{
+  "p": "dns",
+  "op": "config",
+  "name": "jon.doge",
+  "v": 2,
+  "entry": "/index.html",
+  "map": {
+    "/index.html": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaai0",
+    "/about.html": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbi0"
+  }
+}

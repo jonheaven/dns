@@ -1,0 +1,137 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://doginals.lol/spec/protocols/dns/schemas/config.schema.json",
+  "title": "DNS config inscription body",
+  "description": "Record update by the holder of the name (spec §5.3). Counts only when the holder’s own key signed the reveal (§5.8) and the whole body is in one transaction (§5.0). Unknown keys are ignored.",
+  "type": "object",
+  "required": [
+    "p",
+    "name"
+  ],
+  "properties": {
+    "p": {
+      "const": "dns"
+    },
+    "op": {
+      "enum": [
+        "config",
+        "update",
+        "upd"
+      ],
+      "description": "May be left out when the body has at least one record field."
+    },
+    "name": {
+      "type": "string",
+      "minLength": 3,
+      "maxLength": 127,
+      "description": "label.namespace — SNS UTF-8 charset (emoji ok); one dot; no spaces"
+    },
+    "address": {
+      "type": "string"
+    },
+    "url": {
+      "type": "string"
+    },
+    "website": {
+      "type": "string"
+    },
+    "site": {
+      "type": "string"
+    },
+    "insc": {
+      "type": "string"
+    },
+    "html": {
+      "type": "string"
+    },
+    "avatar": {
+      "type": "string"
+    },
+    "content": {
+      "type": "string",
+      "maxLength": 280
+    },
+    "banner": {
+      "type": "string",
+      "maxLength": 128,
+      "description": "Profile background: inscription id or https URL."
+    },
+    "featured": {
+      "type": "array",
+      "maxItems": 6,
+      "items": {
+        "type": "string",
+        "pattern": "^[0-9a-f]{64}i[0-9]+$"
+      },
+      "description": "Inscription ids shown first on a profile."
+    },
+    "cname": {
+      "type": "string"
+    },
+    "nostr": {
+      "type": "string",
+      "description": "64 hex pubkey or npub1…"
+    },
+    "lightning": {
+      "type": "string",
+      "description": "user@host or lnurl1…"
+    },
+    "lud16": {
+      "type": "string"
+    },
+    "addresses": {
+      "type": "array",
+      "maxItems": 8,
+      "items": {
+        "type": "string"
+      },
+      "description": "Extra pay-tos. Empty array clears."
+    },
+    "txt": {
+      "description": "Free-form keys. null clears the map.",
+      "type": [
+        "object",
+        "null"
+      ]
+    },
+    "subdomains": {
+      "type": "string",
+      "description": "64 hex Merkle root of off-chain child labels"
+    },
+    "merkle": {
+      "type": "string"
+    },
+    "tlsa": {
+      "type": "array",
+      "maxItems": 4,
+      "items": {
+        "type": "string",
+        "pattern": "^[23] [01] (1 [0-9a-f]{64}|2 [0-9a-f]{128})$"
+      },
+      "description": "Optional DANE TLSA associations (spec §7). Empty array clears."
+    },
+    "map": {
+      "type": "object",
+      "minProperties": 1,
+      "maxProperties": 2000,
+      "propertyNames": {
+        "pattern": "^/",
+        "maxLength": 256
+      },
+      "additionalProperties": {
+        "type": "string",
+        "pattern": "^[0-9a-fA-F]{64}i[0-9]+$"
+      },
+      "description": "Site map: path to inscription id (spec §7.1). One bad entry voids the map."
+    },
+    "entry": {
+      "type": "string",
+      "description": "The path that answers / when the map has no / of its own."
+    },
+    "config": {
+      "type": "object",
+      "description": "The same record fields may sit in here. A top-level key wins."
+    }
+  },
+  "additionalProperties": true
+}

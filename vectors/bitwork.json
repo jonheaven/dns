@@ -1,0 +1,19 @@
+{
+  "spec": "bitwork",
+  "txid": "0000a7f3c1e5d2b4a69788716253443526170899aabbccddeeff001122334455",
+  "cases": [
+    { "rule": "0000", "valid": true, "matches": true, "expected_tries": 65536 },
+    { "rule": "0000.10", "valid": true, "matches": true },
+    { "rule": "0000.11", "valid": true, "matches": false },
+    { "rule": "0000a7", "valid": true, "matches": true },
+    { "rule": "00000", "valid": true, "matches": false },
+    { "rule": "0000.0", "valid": true, "matches": true, "canonical": "0000" },
+    { "rule": "0000.8", "valid": true, "matches": true, "expected_tries": 131072 },
+    { "rule": "0000.16", "valid": false },
+    { "rule": "ABCD", "valid": false },
+    { "rule": "00g0", "valid": false },
+    { "rule": "00.1.2", "valid": false },
+    { "rule": "", "valid": false }
+  ],
+  "leading_zeros": 4
+}

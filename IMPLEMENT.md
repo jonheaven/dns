@@ -53,11 +53,23 @@ example.doge
 {"p":"dns","op":"config","name":"example.doge","url":"https://example.com"}
 ```
 
-`update` and `upd` mean config. A config is not a second claim of the name. Omitted keys stay as they were. `""` clears a scalar key. `addresses: []` clears extra pay-tos. `txt: null` clears the TXT map.
+`update` and `upd` mean config. A config is not a second claim of the name. Omitted keys stay as they were. `""` clears a scalar key. `addresses: []` clears extra pay-tos. `txt: null` clears the TXT map. Keys you do not know are ignored.
+
+**Records need the holder’s signature.** Lock a config, a primary, or a JSON register that sets records with the key of the address that holds the name, and reveal within 30 blocks of the commit (spec §5.8). A one-time key is fine for a plain name and useless for records: they are ignored, and the fee is spent. Anyone can inscribe to the holder’s address, so landing there proves nothing.
+
+**One transaction.** The whole body has to fit one reveal, about 1,270 bytes (spec §5.0). A DNS body split over several transactions is ignored.
+
+**A site.** `map` says which inscription answers which path, and the config that carries it is the site:
+
+```json
+{"p":"dns","op":"config","name":"example.doge","map":{"/":"<inscription_id>","/about":"<inscription_id>"}}
+```
+
+If the map is too big for one transaction, inscribe `{"map":{…}}` as a JSON file of its own and send `"site":"<that id>"`. Coming from a `p:"deploy"` manifest or another format, read spec §7.2: it is a change of two keys.
 
 Optional record keys, all ignored when omitted: `nostr` (64 hex or `npub1…`), `lightning` (`user@host` or `lnurl1…`), `addresses` (up to 8 extra Dogecoin pay-tos), `txt` (short free-form keys), `subdomains` (64 hex Merkle root of off-chain child labels). The root does not create `pay.jon.doge` on chain. A proof against that root is product, later.
 
-Two claims of the same name in one block: the earlier transaction wins. A config is judged after the spends in its own transaction, so a config that rides along with a transfer does not stick to the buyer unless the config output is paid to that buyer too.
+Two claims of the same name in one block: the earlier transaction wins. A config is judged after the spends in its own transaction, so a config that rides along with a transfer sticks only when its output pays the buyer and the buyer’s key signed it.
 
 Records belong to the holder. Sell or move the name to another address and every record resets, including any set by a JSON register. The new holder inscribes their own config. A move to the same address keeps them.
 
@@ -87,11 +99,17 @@ Plain `example.doge`:
 0c6578616d706c652e646f6765
 ```
 
-Redeem script (`n` = number of those pushes; the example above has 5):
+Redeem script. Use the **committed** one. It checks each push, so nobody who relays the reveal can swap the name or a pay-to, and the name ranks by its commit:
 
 ```text
-<33-byte compressed pubkey> OP_CHECKSIGVERIFY OP_DROP×n OP_TRUE
+<33-byte compressed pubkey> OP_CHECKSIGVERIFY
+for each push above, last one first:
+    <push> OP_EQUALVERIFY                      if it is 0..20 bytes
+    OP_HASH160 <HASH160(push)> OP_EQUALVERIFY  if it is longer
+OP_TRUE
 ```
+
+Exact encoding and test cases: [committed-envelope.md](committed-envelope.md). Older mints use `OP_DROP×n` in place of the checks. Those still count, but they rank by the reveal and their content can be changed in flight.
 
 Full reveal `scriptSig`:
 
@@ -109,7 +127,7 @@ OP_HASH160 <HASH160(redeem script)> OP_EQUAL
 
 Reference wallets put the inscription on reveal vout 0 and pay it 100000 koinu (0.001 DOGE). Any spendable output at or above that hard-dust limit that this script reveals is the name. A fee to a registrar is not required.
 
-Broadcast the commit to Dogecoin Core. After Core knows that txid, broadcast the reveal. The reveal’s input 0 spends the commit output. A public HTTP “push” API that returns a txid which `getrawtransaction` cannot see did not mint anything.
+Broadcast the commit to Dogecoin Core. Wait for one confirmation, then broadcast the reveal: until the reveal is public nobody can learn the name, and after that nobody can get an earlier commit. The reveal’s input 0 spends the commit output. A public HTTP “push” API that returns a txid which `getrawtransaction` cannot see did not mint anything.
 
 ## Name check before you sign
 
@@ -140,8 +158,10 @@ If the only new output is nulldata and the explorer says unknown protocol, the m
 ## If you index names
 
 - Rank every register with the spec §5.7 key (`W = 30`), live or replaying. A replay keeps the last 30 blocks of P2SH outputs so a committed reveal ranks by its commit, and it voids a JSON register whose `bitworkc` / `bitworkr` claim fails. Ranking a replay by reveal height alone disagrees with a live indexer.
+- Count a config, a primary, or records in a JSON register only when the holder’s key signed the reveal (spec §5.8). Without the transaction in hand, do not apply records.
+- Ignore a DNS body that was finished by a later transaction (spec §5.0).
 - When the register output moves to a different owner, reset every record. A move to the same address keeps them (spec §5.3).
-- Check yourself against `vectors/conformance.json`: `vectors` for bodies, `sequences` for ownership and records over several blocks.
+- Check yourself against `vectors/conformance.json`: `vectors` for bodies, `sequences` for ownership and records over several blocks, `site_lookups` for paths in a site map.
 
 ## Leave these alone
 

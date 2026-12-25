@@ -1,0 +1,9 @@
+{
+  "p": "dns",
+  "op": "config",
+  "name": "jon.doge",
+  "map": {
+    "/": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaai0",
+    "/about": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbi0"
+  }
+}
