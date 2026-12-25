@@ -391,7 +391,7 @@ A site map is a JSON inscription with a `map` object: which inscription answers 
 
 - `map` has 1 to 2,000 entries. Every key starts with `/`, is at most 256 UTF-8 bytes, and has no whitespace, control character, `?`, `#`, `\`, or `.` / `..` segment. Every value is an inscription id. One bad entry voids the whole map.
 - A config or JSON register with a valid `map` and no `site` key sets the `site` record to **its own inscription id**. If `site` is present, `site` wins, and `"site":""` clears.
-- `site` MAY also point at any JSON inscription with a valid `map`, whatever its `p`. A large map is inscribed as a file of its own and `site` points at it. ARCADE’s `p:"deploy"` manifests are read this way, except for entries that come from its `mount` field.
+- `site` MAY also point at a JSON inscription with a valid `map`, such as `{"map":{…}}`. A large map is inscribed as a file of its own and `site` points at it.
 - A reader takes the map from a DNS body exactly as an indexer does: the trailing commas of §5.2 are fine, and a `map` inside the `config` object of §5.3 counts when there is none at the top level.
 - When `site` names an inscription with no valid map, that inscription is the site, as before.
 
@@ -445,7 +445,7 @@ Keeping the site in the name’s own records also means one answer to each quest
 | “Adopt the old site” after a sale | `{"p":"dns","op":"config","name":"jon.doge","site":"<id of the old map>"}` |
 | Pages as text inside the record | Inscribe each page and list it in `map` |
 
-The other rules are the ones every config follows: the holder’s key signs the reveal (§5.8) and the body fits one transaction (§5.0). To support both formats while moving over, point `site` at the manifest already on chain.
+The other rules are the ones every config follows: the holder’s key signs the reveal (§5.8) and the body fits one transaction (§5.0).
 
 **New keys.** Pick a key another tool will not pick, such as `mytool_theme`. For a small value that every DNS indexer should store and return, use `txt`. A key that other software must understand belongs in this document: open an issue at <https://github.com/jonheaven/dns/issues>.
 

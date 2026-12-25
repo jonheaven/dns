@@ -65,7 +65,7 @@ example.doge
 {"p":"dns","op":"config","name":"example.doge","map":{"/":"<inscription_id>","/about":"<inscription_id>"}}
 ```
 
-If the map is too big for one transaction, inscribe `{"map":{…}}` as a JSON file of its own and send `"site":"<that id>"`. Coming from a `p:"deploy"` manifest or another format, read spec §7.2: it is a change of two keys.
+If the map is too big for one transaction, inscribe `{"map":{…}}` as a JSON file of its own and send `"site":"<that id>"`. Coming from another site format, read spec §7.2: it is a change of two keys.
 
 Optional record keys, all ignored when omitted: `nostr` (64 hex or `npub1…`), `lightning` (`user@host` or `lnurl1…`), `addresses` (up to 8 extra Dogecoin pay-tos), `txt` (short free-form keys), `subdomains` (64 hex Merkle root of off-chain child labels). The root does not create `pay.jon.doge` on chain. A proof against that root is product, later.
 
