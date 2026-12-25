@@ -63,6 +63,7 @@ function frame(html, name) {
   f.referrerPolicy = 'no-referrer';
   f.title = name;
   f.srcdoc = html;
+  $('care').hidden = false;
   show(f);
 }
 function plainPage(file) {
@@ -138,6 +139,7 @@ async function go() {
   }
   $('address').value = typed;
   $('badge').hidden = true;
+  $('care').hidden = true;
   $('via').textContent = '';
   $('proof').replaceChildren();
   $('home').hidden = Boolean(typed);

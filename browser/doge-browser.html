@@ -17,6 +17,7 @@ header{border-bottom:1px solid var(--line);padding:.5rem .75rem}
 #bar{display:flex;gap:.4rem;align-items:center}
 #bar button{min-width:2.6rem}
 #address{flex:1;min-width:0;border:1px solid var(--line);border-radius:999px;background:var(--panel);padding:.45rem 1rem}
+#care{margin:.3rem .3rem 0;font-size:.9rem}
 #via{margin:.3rem .3rem 0;color:var(--soft);font-size:.9rem}#via:empty{display:none}
 #panel{margin:.4rem .3rem 0;font-size:.9rem}
 summary{cursor:pointer;color:var(--soft)}
@@ -47,6 +48,7 @@ h1{font-size:1.6rem;line-height:1.2;margin:0 0 .6rem;text-wrap:balance}
 <button>Open</button>
 </form>
 <p id="via"></p>
+<p id="care" hidden>Made by the name’s holder, not by this browser. Never type wallet words, keys or passwords into a site.</p>
 <details id="panel">
 <summary>How do I know this is real?<span id="badge" role="status" hidden></span></summary>
 <div id="details">
@@ -815,6 +817,7 @@ function frame(html, name) {
  f.referrerPolicy = 'no-referrer';
  f.title = name;
  f.srcdoc = html;
+ $('care').hidden = false;
  show(f);
 }
 function plainPage(file) {
@@ -885,6 +888,7 @@ async function go() {
  }
  $('address').value = typed;
  $('badge').hidden = true;
+ $('care').hidden = true;
  $('via').textContent = '';
  $('proof').replaceChildren();
  $('home').hidden = Boolean(typed);
