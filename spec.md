@@ -2,8 +2,8 @@
 
 **Version:** v1.6 — what a name opens, step by step; only the holder's signature writes records  
 **Ordering:** commit-first (§5.7) — one rule, no activation height  
-**Status:** Launch draft — registration carrier is normative  
-**Last Updated:** 2026-12-24  
+**Status:** Live — names on chain since February 2023; registration carrier is normative  
+**Last Updated:** 2026-12-25  
 **Chain:** Dogecoin  
 **Protocol Marker:** `p: "dns"` (JSON) or plain `label.namespace`  
 **Hero namespace:** `.doge`  
@@ -14,6 +14,8 @@
 ## 1. Introduction
 
 DNS maps a human-readable name such as `jon.doge` to records the owner publishes: a Dogecoin address, an HTTPS site, an on-chain HTML inscription, an avatar, and free-form text.
+
+**The names are older than this document.** People have inscribed plain-text names on Dogecoin since the first weeks of Doginals, the way Sats Names did on Bitcoin. The oldest `.doge` names in dogex are from 2023-02-27, and it counts over 1.2 million names, across all endings, inscribed by the end of 2024. `elon.doge`, for example, is inscription [`44501eef…88i0`](https://thedoginalsexplorer.com/inscription/44501eef2b310ac4a3308551c20460fc3f88cd9308325c552f3dd158bd7a0e88i0) from 2023-03-16, block 4,637,029. This document did not create them. It writes down the rules they follow, so that every indexer names the same owner, and defines the records a holder can add. Records came into use later, once there were tools to write them.
 
 Names are **Doginals inscriptions**. The first valid inscription of a given name wins. The product mint is plain text, so the tradeable inscription stays the name itself. The current holder of that inscription UTXO is the owner. Moving the UTXO transfers the name. A later `op:"config"` inscription from that holder updates the site and bio. It does not replace the name.
 
@@ -41,10 +43,10 @@ Bitcoin sats names put the name in an `ord` **witness** inscription. Dogecoin na
 
 ## 2. Status and Scope
 
-- **Status:** Launch draft
+- **Status:** Live. Names are on chain since February 2023; the rules for records are newer (§16)
 - **In scope:** Name grammar, FCFS, plain-text register, JSON config updates by the holder, transfer-by-UTXO, indexer APIs, product gateway
 - **Out of scope:** ICANN, UDRP, a public CA, a required desktop TLS helper, yearly rent, OP_RETURN names, the pipe codec `DNS1|reg|…`
-- **Compatibility:** Existing plain-text `label.namespace` inscriptions remain valid registrations. A JSON register is valid only when it is the first inscription of that name.
+- **Compatibility:** Plain-text `label.namespace` inscriptions made before this document are valid registrations, from the first Doginals on. They need no update and no new mint. A JSON register is valid only when it is the first inscription of that name.
 
 ---
 
@@ -612,6 +614,8 @@ Works on unminted names. Not an on-chain field. See [`rarity.md`](rarity.md)
 - Empirical `#rank / supply` sort among taken names (dogex publishes remaining ASCII supply per namespace and length; it does not order one name ahead of another)
 
 ## 16. Changelog
+
+- **2026-12-25, no rule change.** §1 and §2 say how old the names are. The status said “launch draft” for names that have been on chain since February 2023.
 
 - **v1.6 (2026-12-24).** §7.3: what a name opens, in order, the same in every client. It gives `cname` a defined meaning (it was a hint) and keeps payments out of it. `reference/resolve.mjs` implements it. Nothing changes for indexers: names, owners and stored records are the same.
 

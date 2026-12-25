@@ -18,6 +18,8 @@ A `.doge` name is a Doginals inscription. The first valid inscription wins, and 
 | **Product** | [doginals.lol/names](https://doginals.lol/names) · mirror `/dns` · gateway `/n/jon.doge` |
 | **Wallet** | Wow Local Browser Wallet (`signInscriptionTxs` / `publishDnsOnChain`) |
 
+People have inscribed names on Dogecoin since February 2023. This repo writes down the rules those names follow, and the records a holder can add to one. Names from before this document are valid as they are.
+
 DNS is a **first-come inscription** of a human-readable name (`jon.doge`). The inscription UTXO **is** the name. Transfer the UTXO, transfer the name. Point it at a website, an on-chain HTML inscription, or a Dogecoin address.
 
 It is **not** ÐN05 (Nostr localpart), **not** Ð𝕏 (X handle bind), and **not** an OP_RETURN lease. Those protocols are identity statements. A `.doge` name is a holdable object.
