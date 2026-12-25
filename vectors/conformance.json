@@ -506,6 +506,42 @@
       }
     },
     {
+      "id": "link-without-a-scheme-is-ignored",
+      "steps": [
+        {
+          "op": "register",
+          "h": 100,
+          "tx": 1,
+          "owner": "A",
+          "body": "jon.doge"
+        },
+        {
+          "op": "config",
+          "h": 101,
+          "tx": 1,
+          "owner": "A",
+          "body": "{\"p\":\"dns\",\"op\":\"config\",\"name\":\"jon.doge\",\"url\":\"https://dogecoin.dog\"}"
+        },
+        {
+          "op": "config",
+          "h": 102,
+          "tx": 1,
+          "owner": "A",
+          "body": "{\"p\":\"dns\",\"op\":\"config\",\"name\":\"jon.doge\",\"url\":\"example.com\",\"content\":\"hi\"}"
+        }
+      ],
+      "expect": {
+        "name": "jon.doge",
+        "owner": "A",
+        "records": {
+          "content": "hi",
+          "url": "https://dogecoin.dog"
+        },
+        "configured": true
+      },
+      "reason": "A url needs http:// or https:// (spec 7). An invalid value is ignored: it is not repaired and it does not clear the old one. The other fields of that config still count."
+    },
+    {
       "id": "replay-committed-reveal-wins",
       "steps": [
         {

@@ -352,7 +352,7 @@ Indexers MAY expose `GET /api/dns/list?prefix=such` (match on the left label) so
 | Field | Meaning | Validation |
 | --- | --- | --- |
 | `address` | Pay-to. SNS calls this `rev`. Not the owner, and not the name the address displays. Resets when the name changes owner (§5.3). | Dogecoin address length 26–35 |
-| `url` | Off-chain website | `http://` or `https://`, max 512 chars |
+| `url` | Off-chain website | Starts with `http://` or `https://`, max 512 chars. Without one the value is ignored, not repaired. Wallets SHOULD add `https://` to `example.com` before they inscribe |
 | `site` | On-chain site. SNS calls this `relay`. | Inscription id `txid` + `i` + index |
 | `avatar` | Image inscription or URL | Inscription id or `https://` URL, max 128 chars |
 | `content` | Bio / text | UTF-8, max 280 chars |
@@ -615,7 +615,7 @@ Works on unminted names. Not an on-chain field. See [`rarity.md`](rarity.md)
 
 ## 16. Changelog
 
-- **2026-12-25, no rule change.** §1 and §2 say how old the names are. The status said “launch draft” for names that have been on chain since February 2023.
+- **2026-12-25, no rule change.** §1 and §2 say how old the names are. The status said “launch draft” for names that have been on chain since February 2023. §7 says out loud that a `url` with no `http://` or `https://` is ignored, with a test case.
 
 - **v1.6 (2026-12-24).** §7.3: what a name opens, in order, the same in every client. It gives `cname` a defined meaning (it was a hint) and keeps payments out of it. `reference/resolve.mjs` implements it. Nothing changes for indexers: names, owners and stored records are the same.
 
