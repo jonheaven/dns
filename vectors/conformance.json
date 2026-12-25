@@ -1,6 +1,6 @@
 {
   "protocol": "dns",
-  "version": "1.3.2",
+  "version": "1.5",
   "vectors": [
     {
       "id": "plain-jon",
@@ -314,7 +314,70 @@
       }
     },
     {
-      "id": "buyer-config-in-the-transfer-sticks",
+      "id": "seller-config-in-the-transfer-ignored",
+      "steps": [
+        {
+          "op": "register",
+          "h": 100,
+          "tx": 1,
+          "owner": "A",
+          "body": "jon.doge"
+        },
+        {
+          "op": "move",
+          "h": 120,
+          "to": "B"
+        },
+        {
+          "op": "config",
+          "h": 120,
+          "owner": "B",
+          "signer": "A",
+          "sameTxAsMove": true,
+          "body": "{\"p\":\"dns\",\"op\":\"config\",\"name\":\"jon.doge\",\"address\":\"D8mZsgKwmSQWYRPEMCcm8KzNFj1JVF5UpA\"}"
+        }
+      ],
+      "expect": {
+        "name": "jon.doge",
+        "owner": "B",
+        "records": {},
+        "configured": false
+      }
+    },
+    {
+      "id": "buyer-config-after-the-transfer-sticks",
+      "steps": [
+        {
+          "op": "register",
+          "h": 100,
+          "tx": 1,
+          "owner": "A",
+          "body": "jon.doge"
+        },
+        {
+          "op": "move",
+          "h": 120,
+          "to": "B"
+        },
+        {
+          "op": "config",
+          "h": 121,
+          "tx": 2,
+          "owner": "B",
+          "body": "{\"p\":\"dns\",\"op\":\"config\",\"name\":\"jon.doge\",\"url\":\"https://dogecoin.dog\"}"
+        }
+      ],
+      "expect": {
+        "name": "jon.doge",
+        "owner": "B",
+        "records": {
+          "url": "https://dogecoin.dog"
+        },
+        "configured": true
+      }
+    },
+    {
+      "id": "gifted-config-ignored",
       "steps": [
         {
           "op": "register",
@@ -328,30 +391,34 @@
           "h": 110,
           "tx": 3,
           "owner": "A",
-          "body": "{\"p\":\"dns\",\"op\":\"config\",\"name\":\"jon.doge\",\"content\":\"seller\"}"
-        },
-        {
-          "op": "move",
-          "h": 120,
-          "to": "B"
-        },
-        {
-          "op": "config",
-          "h": 120,
-          "owner": "B",
-          "sameTxAsMove": true,
-          "body": "{\"p\":\"dns\",\"op\":\"config\",\"name\":\"jon.doge\",\"url\":\"https://dogecoin.dog\"}"
+          "signer": "B",
+          "body": "{\"p\":\"dns\",\"op\":\"config\",\"name\":\"jon.doge\",\"address\":\"D8mZsgKwmSQWYRPEMCcm8KzNFj1JVF5UpA\"}"
         }
       ],
       "expect": {
         "name": "jon.doge",
-        "owner": "B",
-        "records": {
-          "url": "https://dogecoin.dog"
-        },
-        "configured": true
-      },
-      "reason": "The reset is applied with the spend. The buyer's config in that transaction is their first one; the seller's content does not come back."
+        "owner": "A",
+        "records": {},
+        "configured": false
+      }
+    },
+    {
+      "id": "gifted-register-keeps-the-name-drops-the-records",
+      "steps": [
+        {
+          "op": "register",
+          "h": 100,
+          "tx": 1,
+          "owner": "A",
+          "signer": "B",
+          "body": "{\"p\":\"dns\",\"op\":\"reg\",\"name\":\"jon.doge\",\"address\":\"D8mZsgKwmSQWYRPEMCcm8KzNFj1JVF5UpA\"}"
+        }
+      ],
+      "expect": {
+        "name": "jon.doge",
+        "owner": "A",
+        "records": {}
+      }
     },
     {
       "id": "seller-config-after-sale-ignored",

@@ -1,9 +1,9 @@
 # DNS — Dogecoin Names System
 
-**Version:** v1.3.2 — records belong to a holding; one priority key for every indexer  
+**Version:** v1.5 — only the holder's signature writes records; a name can hold a site of many pages  
 **Ordering:** commit-first (§5.7) — one rule, no activation height  
 **Status:** Launch draft — registration carrier is normative  
-**Last Updated:** 2026-12-11  
+**Last Updated:** 2026-12-24  
 **Chain:** Dogecoin  
 **Protocol Marker:** `p: "dns"` (JSON) or plain `label.namespace`  
 **Hero namespace:** `.doge`  
@@ -171,6 +171,8 @@ Indexers MUST treat this as a register with empty records. No config fields.
 }
 ```
 
+The records in a JSON register count only when the owner signed the reveal (§5.8). A JSON register minted to somebody else still registers the name, with no records.
+
 Required: `p` = `"dns"`, `op` = `"register"` or `"reg"`, `name` a valid name. All record fields are optional. Omit `address` unless the minter is setting a pay-to that can differ from the holder.
 
 `rev` is an alias of `address` (pay-to, not owner). `relay` is an alias of `site`. `website` is an alias of `url`. `insc` / `html` are aliases of `site`. A trailing comma before `}` is accepted.
@@ -193,7 +195,7 @@ Record fields MAY also sit inside a `config` object. Indexers MUST read that obj
 
 Dogecoin inscriptions split a large body across 520-byte pushes. Indexers MUST concatenate every body push before parsing. A config that does not fit in one push is still one JSON document. Dropping the last short chunk, or keeping only the last chunk, is non-compliant.
 
-A config counts only when the name already exists and the config inscription’s owner is the holder of the name **after every spend in that same transaction has been applied**. A config in the transaction that gives the name away does not stick to the new owner. The new owner may publish their own config in that transaction (their config output and the name output both pay them) or in a later one.
+A config counts only when the name already exists and the config inscription’s owner is the holder of the name **after every spend in that same transaction has been applied**. A config in the transaction that gives the name away does not stick to the new owner. The new owner may publish their own config in that transaction (their config output and the name output both pay them) or in a later one. The holder MUST also have signed it (§5.8).
 
 **Records belong to a holding, not to the name.** When the register output moves and the address that can spend it changes (a sale, a gift, a move to another address in the same wallet, or a burn), every record resets to empty, including records set by a JSON register (§5.2), and the name counts as never configured. A move that pays the same address keeps them. The reset happens when the spend is applied, so a config in that same transaction that pays the new owner (above) is the new holder’s first config. The old holder’s primary is already dropped (§5.6). This keeps a seller’s `address` record from receiving the buyer’s payments.
 
@@ -238,7 +240,7 @@ SNS `rev` is a pay-to record on a name. It does not choose which of several name
 It counts only when all of these are true:
 
 1. `name` is already registered (first inscription won).
-2. The primary inscription’s owner is the current holder of that name.
+2. The primary inscription’s owner is the current holder of that name, and that holder signed it (§5.8).
 3. It is the latest such inscription from that holder (higher block, then later in the block). A later valid primary replaces the earlier one.
 
 `{"p":"dns","op":"primary","name":""}` clears the choice. Sending the name away clears it for the previous holder. The new holder does not inherit it. A primary from someone who does not hold the name is ignored, so a wallet cannot wear a name it does not own.
@@ -287,6 +289,24 @@ A JSON register whose `bitworkc` or `bitworkr` claim the txid does not meet is v
 | Bitwork | `{"p":"dns","op":"reg","name":"erin.doge","bitworkc":"0"}`, commit txid starts `0` | valid; same with `"0000000000"` → void |
 | Replay, committed | A commits `carol.doge` (committed) at h=99 and reveals at h=110; B reveals it (classic) at h=100; an indexer replays both | A, the same as a live indexer |
 | Replay meets a later row | A live indexer stored B (classic) from h=6,000,000; a replay then reaches A (classic) at h=4,700,000 | A; B becomes a missed claim |
+
+### 5.8 Who may write records (normative)
+
+Anyone can inscribe to anyone’s address, so where a config lands proves nothing about who wrote it. A config, a primary, and the records inside a JSON register count only when the **holder’s own key signed the reveal**. All of these MUST hold:
+
+1. `vin[0]` of the reveal has a push-only scriptSig, and its last push (the redeem) starts `<pubkey> OP_CHECKSIGVERIFY`, where the key is 33 or 65 bytes. Both §5.0 locks have this form.
+2. `HASH160(pubkey)` is the address hash the inscription belongs to after the transaction.
+3. The output `vin[0]` spends is exactly `OP_HASH160 <HASH160(redeem)> OP_EQUAL`, and it confirmed at most **W = 30** blocks before the reveal (the §5.7 window).
+
+Rule 3 is what makes rule 1 true: a confirmed spend of that output had to pass the `OP_CHECKSIGVERIFY`.
+
+Paying for the commit is not a signature. A stranger can ask for a payment to a P2SH address that is really the commit of a record. An ordinary input of the holder’s elsewhere in the transaction is not one either: listing signatures can be reused in a transaction the holder never saw.
+
+A write that fails this is ignored. It does not clear or change anything. A plain-text register has no records, so this rule never decides who owns a name.
+
+An indexer that has only the inscription body, and not its transaction, MUST NOT apply records from it.
+
+**Wallets** MUST lock record inscriptions with the holder’s key, not a one-time key, and reveal within 30 blocks of the commit. They SHOULD use the committed redeem: with the classic one a relayer can still swap the envelope of a reveal the holder signed (§11).
 
 ---
 
@@ -343,6 +363,34 @@ Indexers MAY expose `GET /api/dns/list?prefix=such` (match on the left label) so
 Every record is the current holder’s. All of them reset to empty when the name changes owner (§5.3). After a sale, a wallet that resolves `jon.doge` pays the owner address until the buyer writes a config. It never pays the seller’s old `address`.
 
 `url` is the PepeNet-style “point your name at a website.” `site` is “put a site on chain” (HTML Doginal). A name MAY have both; the gateway prefers `url` for a live redirect and still exposes `site` as an on-chain copy.
+
+### 7.1 Sites with more than one page
+
+A site map is a JSON inscription with a `map` object: which inscription answers which path.
+
+```json
+{
+  "p": "dns",
+  "op": "config",
+  "name": "jon.doge",
+  "map": {
+    "/": "<inscription_id>",
+    "/about": "<inscription_id>",
+    "/style.css": "<inscription_id>"
+  }
+}
+```
+
+- `map` has 1 to 2,000 entries. Every key starts with `/`, is at most 256 UTF-8 bytes, and has no whitespace, control character, `?`, `#`, `\`, or `.` / `..` segment. Every value is an inscription id. One bad entry voids the whole map.
+- A config or JSON register with a valid `map` and no `site` key sets the `site` record to **its own inscription id**. If `site` is present, `site` wins, and `"site":""` clears.
+- `site` MAY also point at any JSON inscription with a valid `map`, whatever its `p`. A large map is inscribed as a file of its own and `site` points at it. ARCADE’s `p:"deploy"` manifests are read this way, except for entries that come from its `mount` field.
+- When `site` names an inscription with no valid map, that inscription is the site, as before.
+
+**Lookup.** For `/`: `map["/"]`, then the path in the manifest’s optional `entry` string, then `/index.html`. For any other path: the exact path, the path without a trailing `/`, that plus `.html`, that plus `/index.html`. Otherwise not found.
+
+An inscription never changes, so a map is one finished version of a site. Changing a page is a new inscription and a new map. Going back is pointing `site` at the old map. After a sale the `site` record resets like every other (§5.3); the buyer may point at the old map again.
+
+A gateway SHOULD serve a map from a path that ends in `/`, so relative links between the site’s own files work. Links that start with `/` leave the site unless the gateway gives each name its own host.
 
 `tlsa` is optional. It carries DANE TLSA associations (RFC 6698 / RFC 7671 presentation form) for the
 HTTPS server behind `url`, or for a local TLS helper that serves `https://<name>` (§10, §15). A client
@@ -425,9 +473,11 @@ Wallet: Wow Local Browser Wallet. Sign with `signInscriptionTxs` (P2SH commit �
 - Mempool copying: a classic reveal can be copied and out-raced. Use a committed reveal and wait for the commit to confirm (§5.7).
 - In-flight rewriting: the classic redeem (§5.0) lets a relayer swap envelope pushes. The committed redeem prevents it.
 - Stolen keys transfer the name. Same as any Doginal.
+- Anyone can inscribe to the holder. Only the holder’s signature writes records (§5.8). Without that rule a gift could replace a name’s `address` and take its payments.
 - A sale resets the records (§5.3). A seller cannot leave an `address` record behind to catch the buyer’s payments.
 - `url` / `site` can phish. The gateway MUST show the destination before an automatic redirect on first visit in a session, and MUST sandbox on-chain HTML (`iframe` sandbox).
 - Live probes MUST block loopback, RFC1918, link-local, and metadata IPs (SSRF).
+- A site map runs inscribed HTML. Every file of it MUST get the same sandbox as a single-page `site`.
 - Config from a non-owner is ignored (not an error that forks the name).
 
 ---
@@ -492,6 +542,8 @@ Works on unminted names. Not an on-chain field. See [`rarity.md`](rarity.md)
 - Empirical `#rank / supply` sort among taken names (dogex publishes remaining ASCII supply per namespace and length; it does not order one name ahead of another)
 
 ## 16. Changelog
+
+- **v1.5 (2026-12-24).** Two changes. (1) §5.8: configs, primaries and the records in a JSON register count only when the holder’s own key signed the reveal. Before this, a config counted if it landed at the holder’s address, whoever made it. Which names exist and who owns them does not change. Indexers MUST replay to drop records that nobody signed. (2) §7.1: `map`, for a site of many inscriptions on one name. `vectors/conformance.json`: `buyer-config-in-the-transfer-sticks` is replaced by four sequences that cover the signature rule.
 
 - **v1.4 (2026-12-14).** Two profile records: `banner` (background image, same form as `avatar`) and `featured` (up to 6 inscription ids shown first). Additive only: no name, owner or primary changes, and an indexer that ignores them still agrees on every registration.
 - **v1.3.2 (2026-12-11).** §6 script rule admits the East Asian sets (Latin with Han and Hiragana, Katakana, Bopomofo or Hangul), so Japanese, Korean, and Chinese names register. It only admits names the old rule rejected, so no registered name changes. The lookalike table is published as `data/ascii-lookalikes.txt` (the union of the dogex and storefront lists) and is shared with the @ spec.
