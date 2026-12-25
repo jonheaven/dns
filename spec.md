@@ -1,6 +1,6 @@
 # DNS — Dogecoin Names System
 
-**Version:** v1.5.1 — only the holder's signature writes records; a name can hold a site of many pages  
+**Version:** v1.6 — what a name opens, step by step; only the holder's signature writes records  
 **Ordering:** commit-first (§5.7) — one rule, no activation height  
 **Status:** Launch draft — registration carrier is normative  
 **Last Updated:** 2026-12-24  
@@ -356,7 +356,7 @@ Indexers MAY expose `GET /api/dns/list?prefix=such` (match on the left label) so
 | `content` | Bio / text | UTF-8, max 280 chars |
 | `banner` | Profile background image | Inscription id or `https://` URL, max 128 chars. Same rules as `avatar` |
 | `featured` | Pieces the holder shows first on a profile | Array of up to 6 inscription ids. Order is display order. `[]` clears. An id the address no longer holds is still a valid record; clients SHOULD skip it when drawing |
-| `cname` | Alias hint | Valid name; product MAY redirect `/n/a` → `/n/b` |
+| `cname` | Alias: the name whose site this one shows when it has none of its own (§7.3) | Valid name, another one than this |
 | `nostr` | Nostr pubkey | 64 hex characters, or `npub1…` |
 | `lightning` | Lightning address | `user@host`, or `lnurl1…`. Alias `lud16` |
 | `addresses` | Extra pay-tos | Array of up to 8 Dogecoin addresses. `address` stays the primary. `[]` clears |
@@ -366,7 +366,7 @@ Indexers MAY expose `GET /api/dns/list?prefix=such` (match on the left label) so
 
 Every record is the current holder’s. All of them reset to empty when the name changes owner (§5.3). After a sale, a wallet that resolves `jon.doge` pays the owner address until the buyer writes a config. It never pays the seller’s old `address`.
 
-`url` is the PepeNet-style “point your name at a website.” `site` is “put a site on chain” (HTML Doginal). A name MAY have both; the gateway prefers `url` for a live redirect and still exposes `site` as an on-chain copy.
+`url` is the PepeNet-style “point your name at a website.” `site` is “put a site on chain” (HTML Doginal). A name MAY have both; the gateway opens `url` first (§7.3) and still exposes `site` as an on-chain copy.
 
 ### 7.1 Sites with more than one page
 
@@ -444,6 +444,32 @@ Keeping the site in the name’s own records also means one answer to each quest
 The other rules are the ones every config follows: the holder’s key signs the reveal (§5.8) and the body fits one transaction (§5.0). To support both formats while moving over, point `site` at the manifest already on chain.
 
 **New keys.** Pick a key another tool will not pick, such as `mytool_theme`. For a small value that every DNS indexer should store and return, use `txt`. A key that other software must understand belongs in this document: open an issue at <https://github.com/jonheaven/dns/issues>.
+
+### 7.3 What a name opens (normative)
+
+Every browser, gateway and wallet that opens a name does this, in order, so the same name opens the same thing everywhere:
+
+1. **Its own `url`.** Show the visitor where it goes. They continue; the client does not jump blind.
+2. **Its own `site`.** The site map’s answer for the path (§7.1), or the one inscription.
+3. **Its alias.** When it has neither, and `cname` is another registered name of the same kind, use that name’s `url`, else its `site`.
+4. **Its own records.** Otherwise draw a page from them, or say the name has no site.
+
+**Why an alias.** A valuable name can stay in cold storage. Its holder signs once: `{"p":"dns","op":"config","name":"jon.doge","cname":"jonsite.doge"}`. From then on they update `jonsite.doge` from an everyday wallet. Whoever takes over that wallet can change the site, and cannot touch `jon.doge` or its payments.
+
+**An alias lends its `url` or `site` and nothing else.**
+
+- **One step.** The alias’s own `cname` is never followed, so names cannot loop.
+- **No payments.** A wallet MUST NOT follow `cname` to find where to pay. `jon.doge` pays its own `address`, else its holder.
+- **No other records.** Bio, avatar, links and the rest stay the name’s own.
+- A `cname` that names itself, a name nobody holds, or a name with neither `url` nor `site` is the same as no alias.
+
+**What a client must do.**
+
+- Show the name on screen in a place the page cannot draw over. When the site came from an alias, show both names: its content is the other holder’s.
+- Run inscribed pages in a sandbox with no access to the client’s own origin, storage or wallet (§11).
+- Where a holder sets an alias, say that whoever holds the other name decides what visitors see, also after that name is sold.
+
+[`reference/resolve.mjs`](reference/resolve.mjs) is these steps in one file with no dependencies, in the public domain. It works with any index. `vectors/conformance.json` has them as `opens`.
 
 ---
 
@@ -583,10 +609,11 @@ Works on unminted names. Not an on-chain field. See [`rarity.md`](rarity.md)
 - Subnames as child inscriptions (`pay.jon.doge` on L1). The optional `subdomains` Merkle root is the scale path; proof checks are product, not a second indexer
 - On-chain proof verification of that root (v1.2 stores the commitment only)
 - Escrow / atomic accept-offer settlement
-- A second key that may publish a site but not sell the name, so the name can stay in cold storage
 - Empirical `#rank / supply` sort among taken names (dogex publishes remaining ASCII supply per namespace and length; it does not order one name ahead of another)
 
 ## 16. Changelog
+
+- **v1.6 (2026-12-24).** §7.3: what a name opens, in order, the same in every client. It gives `cname` a defined meaning (it was a hint) and keeps payments out of it. `reference/resolve.mjs` implements it. Nothing changes for indexers: names, owners and stored records are the same.
 
 - **v1.5.1 (2026-12-24).** Clarifies; no new record and no new operation. §5.0: a DNS inscription counts only when its whole body is in one reveal transaction. The text already said not to split a name; replays never read split bodies, and dogex’s live indexer did. §5.2: unknown keys are ignored. §7.1: how a reader takes a map from a DNS body. New §7.2 for other tools, with the change from a site manifest to a config. `committed-envelope.md` and `bitwork.md`, which this text depends on, are now in this repo with their vectors.
 

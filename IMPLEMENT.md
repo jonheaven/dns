@@ -77,6 +77,10 @@ The Dogecoin address that holds the **register** inscription is the owner. JSON 
 
 **Chosen name.** Holding many names does not pick one. The holder inscribes `{"p":"dns","op":"primary","name":"jon.xdg"}` from the address that holds `jon.xdg`. The latest valid one wins. `name: ""` clears it. Sending the name away drops it. Indexers ignore a primary whose owner does not hold that name.
 
+## If you open names
+
+A browser, gateway or arcade follows spec §7.3: the name’s own `url`, then its own `site`, then one step through `cname`, then a page drawn from its records. [reference/resolve.mjs](reference/resolve.mjs) does it with any index; copy it. Never take a pay-to from an alias, show both names when a site came from one, and sandbox every inscribed page.
+
 ## Envelope bytes
 
 For one short chunk, the pushes **before** the signature are:
@@ -161,7 +165,7 @@ If the only new output is nulldata and the explorer says unknown protocol, the m
 - Count a config, a primary, or records in a JSON register only when the holder’s key signed the reveal (spec §5.8). Without the transaction in hand, do not apply records.
 - Ignore a DNS body that was finished by a later transaction (spec §5.0).
 - When the register output moves to a different owner, reset every record. A move to the same address keeps them (spec §5.3).
-- Check yourself against `vectors/conformance.json`: `vectors` for bodies, `sequences` for ownership and records over several blocks, `site_lookups` for paths in a site map.
+- Check yourself against `vectors/conformance.json`: `vectors` for bodies, `sequences` for ownership and records over several blocks, `site_lookups` for paths in a site map, `opens` for what a name shows.
 
 ## Leave these alone
 

@@ -6,7 +6,7 @@ A `.doge` name is a Doginals inscription. The first valid inscription wins, and 
 
 | | |
 | ---: | --- |
-| **Version** | v1.5.1 (see the changelog at the end of [spec.md](spec.md)) |
+| **Version** | v1.6 (see the changelog at the end of [spec.md](spec.md)) |
 | **Class** | Transferable name object + site records |
 | **Payload** | Doginals inscription: plain `label.namespace` or JSON `"p": "dns"` |
 | **User-facing name** | ÐNS · Dogecoin Names System · `.doge` names |
@@ -31,6 +31,22 @@ A name’s site is one of its records. Inscribe your pages, then inscribe this f
 ```
 
 **Building a site tool, arcade, browser or wallet?** You do not need a protocol of your own. Unknown keys are ignored, so your features can ride in the same body, and an existing site manifest becomes a DNS config by changing `p` and adding `op`. See [spec §7.2](spec.md#72-building-on-dns-from-another-tool).
+
+### Open names in your browser, arcade or wallet
+
+Copy [`reference/resolve.mjs`](reference/resolve.mjs). It is one file, has no dependencies, is in the public domain, and works with any index:
+
+```js
+import { openName } from './resolve.mjs';
+
+const shown = await openName('jon.doge', '/about', {
+  records: async (name) => { /* ask your index; null when nobody holds the name */ },
+  content: async (id) => { /* the inscription’s text if it is JSON or plain text, else null */ },
+});
+// { kind: 'page', name: 'jon.doge', from: 'jon.doge', id: '…i0' }
+```
+
+The steps it follows, and what your app has to do to show the result safely, are in [spec §7.3](spec.md#73-what-a-name-opens-normative).
 
 ### Naming (informative)
 

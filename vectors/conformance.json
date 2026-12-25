@@ -1,6 +1,6 @@
 {
   "protocol": "dns",
-  "version": "1.5.1",
+  "version": "1.6",
   "vectors": [
     {
       "id": "plain-jon",
@@ -726,6 +726,222 @@
       },
       "path": "/",
       "expect": null
+    }
+  ],
+  "opens_notes": "What a name opens at the path / (spec §7.3). 'names' is every registered name with its records. kind: link = show the url and let the visitor continue, page = the site inscription, profile = the name's own records, unregistered. 'from' is the name the site belongs to. 'pay' is where a payment to the opened name goes: an address, or 'holder' for the address holding that name.",
+  "opens": [
+    {
+      "id": "own-url-before-own-site",
+      "names": {
+        "jon.doge": {
+          "url": "https://example.com/",
+          "site": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaai0"
+        }
+      },
+      "open": "jon.doge",
+      "expect": {
+        "kind": "link",
+        "from": "jon.doge",
+        "value": "https://example.com/",
+        "pay": "holder"
+      }
+    },
+    {
+      "id": "own-site-before-alias",
+      "names": {
+        "jon.doge": {
+          "site": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaai0",
+          "cname": "jonsite.doge"
+        },
+        "jonsite.doge": {
+          "site": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbi0"
+        }
+      },
+      "open": "jon.doge",
+      "expect": {
+        "kind": "page",
+        "from": "jon.doge",
+        "value": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaai0",
+        "pay": "holder"
+      }
+    },
+    {
+      "id": "alias-lends-its-site",
+      "names": {
+        "jon.doge": {
+          "cname": "jonsite.doge"
+        },
+        "jonsite.doge": {
+          "site": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbi0"
+        }
+      },
+      "open": "jon.doge",
+      "expect": {
+        "kind": "page",
+        "from": "jonsite.doge",
+        "value": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbi0",
+        "pay": "holder"
+      }
+    },
+    {
+      "id": "alias-lends-its-url",
+      "names": {
+        "jon.doge": {
+          "cname": "jonsite.doge"
+        },
+        "jonsite.doge": {
+          "url": "https://example.com/",
+          "site": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbi0"
+        }
+      },
+      "open": "jon.doge",
+      "expect": {
+        "kind": "link",
+        "from": "jonsite.doge",
+        "value": "https://example.com/",
+        "pay": "holder"
+      }
+    },
+    {
+      "id": "alias-never-changes-the-pay-to",
+      "names": {
+        "jon.doge": {
+          "cname": "jonsite.doge"
+        },
+        "jonsite.doge": {
+          "site": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbi0",
+          "address": "D8mZsgKwmSQWYRPEMCcm8KzNFj1JVF5UpA"
+        }
+      },
+      "open": "jon.doge",
+      "expect": {
+        "kind": "page",
+        "from": "jonsite.doge",
+        "value": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbi0",
+        "pay": "holder"
+      }
+    },
+    {
+      "id": "own-pay-to-stays-with-an-alias",
+      "names": {
+        "jon.doge": {
+          "cname": "jonsite.doge",
+          "address": "D8mZsgKwmSQWYRPEMCcm8KzNFj1JVF5UpA"
+        },
+        "jonsite.doge": {
+          "site": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbi0"
+        }
+      },
+      "open": "jon.doge",
+      "expect": {
+        "kind": "page",
+        "from": "jonsite.doge",
+        "value": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbi0",
+        "pay": "D8mZsgKwmSQWYRPEMCcm8KzNFj1JVF5UpA"
+      }
+    },
+    {
+      "id": "alias-is-one-step",
+      "names": {
+        "jon.doge": {
+          "cname": "jonsite.doge"
+        },
+        "jonsite.doge": {
+          "cname": "third.doge"
+        },
+        "third.doge": {
+          "site": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbi0"
+        }
+      },
+      "open": "jon.doge",
+      "expect": {
+        "kind": "profile",
+        "pay": "holder"
+      }
+    },
+    {
+      "id": "two-names-cannot-loop",
+      "names": {
+        "jon.doge": {
+          "cname": "jonsite.doge"
+        },
+        "jonsite.doge": {
+          "cname": "jon.doge"
+        }
+      },
+      "open": "jon.doge",
+      "expect": {
+        "kind": "profile",
+        "pay": "holder"
+      }
+    },
+    {
+      "id": "alias-of-itself-is-no-alias",
+      "names": {
+        "jon.doge": {
+          "cname": "jon.doge"
+        }
+      },
+      "open": "jon.doge",
+      "expect": {
+        "kind": "profile",
+        "pay": "holder"
+      }
+    },
+    {
+      "id": "alias-nobody-holds-is-no-alias",
+      "names": {
+        "jon.doge": {
+          "cname": "jonsite.doge"
+        }
+      },
+      "open": "jon.doge",
+      "expect": {
+        "kind": "profile",
+        "pay": "holder"
+      }
+    },
+    {
+      "id": "alias-of-the-other-kind-is-no-alias",
+      "names": {
+        "jon.doge": {
+          "cname": "@jon"
+        },
+        "@jon": {
+          "site": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbi0"
+        }
+      },
+      "open": "jon.doge",
+      "expect": {
+        "kind": "profile",
+        "pay": "holder"
+      }
+    },
+    {
+      "id": "a-handle-can-alias-a-handle",
+      "names": {
+        "@jon": {
+          "cname": "@jonsite"
+        },
+        "@jonsite": {
+          "site": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbi0"
+        }
+      },
+      "open": "@jon",
+      "expect": {
+        "kind": "page",
+        "from": "@jonsite",
+        "value": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbi0",
+        "pay": "holder"
+      }
+    },
+    {
+      "id": "nobody-holds-it",
+      "names": {},
+      "open": "jon.doge",
+      "expect": {
+        "kind": "unregistered"
+      }
     }
   ]
 }
