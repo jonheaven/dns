@@ -55,7 +55,7 @@ example.doge
 
 `update` and `upd` mean config. A config is not a second claim of the name. Omitted keys stay as they were. `""` clears a scalar key. `addresses: []` clears extra pay-tos. `txt: null` clears the TXT map. Keys you do not know are ignored.
 
-**Records need the holder’s signature.** Lock a config, a primary, or a JSON register that sets records with the key of the address that holds the name, and reveal within 30 blocks of the commit (spec §5.8). A one-time key is fine for a plain name and useless for records: they are ignored, and the fee is spent. Anyone can inscribe to the holder’s address, so landing there proves nothing.
+**Records need the holder’s signature.** Lock a config, a primary, or a JSON register that sets records with the key of the address that holds the name, use the **committed** redeem below, sign with `SIGHASH_ALL`, and reveal within 30 blocks of the commit (spec §5.8). From block 6,550,000 the older `OP_DROP` redeem no longer counts for records. A body that is too big for the committed redeem must be refused, not sent with the older one. A one-time key is fine for a plain name and useless for records: they are ignored, and the fee is spent. Anyone can inscribe to the holder’s address, so landing there proves nothing.
 
 **One transaction.** The whole body has to fit one reveal, about 1,270 bytes (spec §5.0). A DNS body split over several transactions is ignored.
 
@@ -127,7 +127,7 @@ for each push above, last one first:
 OP_TRUE
 ```
 
-Exact encoding and test cases: [committed-envelope.md](committed-envelope.md). Older mints use `OP_DROP×n` in place of the checks. Those still count, but they rank by the reveal and their content can be changed in flight.
+Exact encoding and test cases: [committed-envelope.md](committed-envelope.md). Older mints use `OP_DROP×n` in place of the checks. Those still count as names, but they rank by the reveal and their content can be changed in flight. From block 6,550,000 they write no records.
 
 Full reveal `scriptSig`:
 
@@ -143,7 +143,7 @@ Commit output script:
 OP_HASH160 <HASH160(redeem script)> OP_EQUAL
 ```
 
-Reference wallets put the inscription on reveal vout 0 and pay it 100000 koinu (0.001 DOGE). Any spendable output at or above that hard-dust limit that this script reveals is the name. A fee to a registrar is not required.
+Reference wallets put the inscription on reveal vout 0 and pay it 100000 koinu (0.001 DOGE). The name sits on the first koinu of the outputs. A fee to a registrar is not required.
 
 Broadcast the commit to Dogecoin Core. Wait for one confirmation, then broadcast the reveal: until the reveal is public nobody can learn the name, and after that nobody can get an earlier commit. The reveal’s input 0 spends the commit output. A public HTTP “push” API that returns a txid which `getrawtransaction` cannot see did not mint anything.
 
@@ -177,13 +177,22 @@ If the only new output is nulldata and the explorer says unknown protocol, the m
 
 ## If you index names
 
+- Start from [reference/names.mjs](reference/names.mjs) (reads a body) and [reference/replay.mjs](reference/replay.mjs) (applies every rule to blocks). They are short, and written from the spec alone, so they are a fair opponent for your index.
+- Feed your index the blocks in `vectors/chain.json`. They are real transactions: copied names, swapped files, sales, shared coins, fees, burns, stolen signatures. Each one lists the names, holders and records that must come out.
+- Know the value of every coin that is spent in front of a name (spec §5.4). In a sale the name is seldom input 0. If you do not know where it went, answer with no owner. Never keep the seller.
+- Read only what spec §5.0 says to read, and only `text/plain` and `application/json`. Plain text is anything that does not start with `{`: `1.5` is a name, and a JSON parser makes a number of it.
+- Return `status` and `final_after_height` (spec §5.7). A pending name can be sold and still be lost.
 - Rank every register with the spec §5.7 key (`W = 30`), live or replaying. A replay keeps the last 30 blocks of P2SH outputs so a committed reveal ranks by its commit, and it voids a JSON register whose `bitworkc` / `bitworkr` claim fails. Ranking a replay by reveal height alone disagrees with a live indexer.
 - Count a config, a primary, or records in a JSON register only when the holder’s key signed the reveal (spec §5.8). Without the transaction in hand, do not apply records.
 - Ignore a DNS body that was finished by a later transaction (spec §5.0).
 - When the register output moves to a different owner, reset every record. A move to the same address keeps them (spec §5.3).
 - Check the checksum and version byte of every `address`, not its length (spec §7). Look again at the ones you stored before v1.8.
 - Return `twins` with a name: the other registered names with the same look key (spec §6.1). Keep only the names that differ from their own look key in a list; there are few.
-- Check yourself against `vectors/conformance.json`: `vectors` for bodies (`sets` is the records one writes), `look_keys` for twins, `sequences` for ownership and records over several blocks, `site_lookups` for paths in a site map, `site_folders` for maps that build on other maps, `opens` for what a name shows.
+- Check yourself against `vectors/conformance.json`: `vectors` for bodies (`sets` is the records one writes), `look_keys` for twins, `sequences` for ownership and records over several blocks, `vectors/chain.json` for the same with real transactions, `site_lookups` for paths in a site map, `site_folders` for maps that build on other maps, `opens` for what a name shows.
+
+## If you sell names
+
+Do not list a name, or take money for it, while its `status` is `pending` (spec §5.7). The seller can have an earlier commit for the same name, and take it back after the sale. It is over after 30 blocks, about half an hour.
 
 ## Leave these alone
 

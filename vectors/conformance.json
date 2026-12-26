@@ -1,6 +1,6 @@
 {
   "protocol": "dns",
-  "version": "1.8",
+  "version": "1.9",
   "vectors": [
     {
       "id": "plain-jon",
@@ -437,6 +437,583 @@
       "carrier": "inscription-body",
       "body": "{\"p\":\"dns\",\"op\":\"config\",\"name\":\"jon.doge\",\"content\":\"\\ud83d\"}",
       "reason": "\u00a75.2."
+    },
+    {
+      "id": "type-plain-with-charset",
+      "ok": true,
+      "op": "register",
+      "type": "text/plain;charset=utf-8",
+      "body": "jon.doge",
+      "name": "jon.doge"
+    },
+    {
+      "id": "type-any-case-and-spaces",
+      "ok": true,
+      "op": "register",
+      "type": " Text/Plain ; charset=utf-8",
+      "body": "jon.doge",
+      "name": "jon.doge"
+    },
+    {
+      "id": "type-json",
+      "ok": true,
+      "op": "config",
+      "type": "application/json",
+      "body": "{\"p\":\"dns\",\"op\":\"config\",\"name\":\"jon.doge\",\"content\":\"gm\"}",
+      "name": "jon.doge",
+      "sets": {
+        "content": "gm"
+      }
+    },
+    {
+      "id": "type-html",
+      "ok": false,
+      "carrier": "inscription-body",
+      "type": "text/html",
+      "body": "jon.doge",
+      "reason": "\u00a75.0. A page is not a name."
+    },
+    {
+      "id": "type-markdown",
+      "ok": false,
+      "carrier": "inscription-body",
+      "type": "text/markdown",
+      "body": "jon.doge",
+      "reason": "\u00a75.0."
+    },
+    {
+      "id": "type-script",
+      "ok": false,
+      "carrier": "inscription-body",
+      "type": "text/javascript",
+      "body": "jon.doge = 1",
+      "reason": "\u00a75.0. A script whose first word has a dot in it is not a claim."
+    },
+    {
+      "id": "plain-that-looks-like-a-number",
+      "ok": true,
+      "op": "register",
+      "body": "1.5",
+      "name": "1.5",
+      "reason": "\u00a75.1. Only a body that starts with { is JSON. 1.5 is a name, not a number."
+    },
+    {
+      "id": "plain-after-white-space",
+      "ok": true,
+      "op": "register",
+      "body": "\n\u00a0 jon.doge \n",
+      "name": "jon.doge"
+    },
+    {
+      "id": "plain-first-word-ends-at-any-white-space",
+      "ok": true,
+      "op": "register",
+      "body": "jon.doge\u2003gm",
+      "name": "jon.doge"
+    },
+    {
+      "id": "plain-byte-order-mark",
+      "ok": false,
+      "carrier": "inscription-body",
+      "body": "\ufeffjon.doge",
+      "reason": "\u00a75.1. A byte order mark is not white space, and draws nothing."
+    },
+    {
+      "id": "plain-in-quotes",
+      "ok": false,
+      "carrier": "inscription-body",
+      "body": "\"jon.doge\"",
+      "reason": "\u00a75.1. Not an object, so it is text, and a quote is not a name character."
+    },
+    {
+      "id": "plain-in-a-list",
+      "ok": false,
+      "carrier": "inscription-body",
+      "body": "[\"jon.doge\"]",
+      "reason": "\u00a75.1."
+    },
+    {
+      "id": "comma-inside-a-text-stays",
+      "ok": true,
+      "op": "config",
+      "body": "{\"p\":\"dns\",\"op\":\"config\",\"name\":\"jon.doge\",\"content\":\"a,}b,]c\",}",
+      "name": "jon.doge",
+      "sets": {
+        "content": "a,}b,]c"
+      },
+      "reason": "\u00a75.2. Only commas outside a text are taken out."
+    },
+    {
+      "id": "comma-then-white-space",
+      "ok": true,
+      "op": "config",
+      "body": "{\"p\":\"dns\",\"op\":\"config\",\"name\":\"jon.doge\",\"addresses\":[\"D6jAsjkrEUmi6YPZF29D4vHouqNvThX6Dn\", \n],\t}",
+      "name": "jon.doge",
+      "sets": {
+        "addresses": [
+          "D6jAsjkrEUmi6YPZF29D4vHouqNvThX6Dn"
+        ]
+      }
+    },
+    {
+      "id": "two-commas",
+      "ok": false,
+      "carrier": "inscription-body",
+      "body": "{\"p\":\"dns\",\"op\":\"config\",\"name\":\"jon.doge\",\"content\":\"gm\",,}",
+      "reason": "\u00a75.2. One comma, not two."
+    },
+    {
+      "id": "text-after-the-object",
+      "ok": false,
+      "carrier": "inscription-body",
+      "body": "{\"p\":\"dns\",\"op\":\"config\",\"name\":\"jon.doge\",\"content\":\"gm\"} gm",
+      "reason": "\u00a75.2."
+    },
+    {
+      "id": "two-objects",
+      "ok": false,
+      "carrier": "inscription-body",
+      "body": "{\"p\":\"dns\",\"op\":\"config\",\"name\":\"jon.doge\",\"content\":\"gm\"}{\"p\":\"dns\",\"op\":\"config\",\"name\":\"jon.doge\",\"content\":\"gn\"}",
+      "reason": "\u00a75.2."
+    },
+    {
+      "id": "op-is-not-text",
+      "ok": false,
+      "carrier": "inscription-body",
+      "body": "{\"p\":\"dns\",\"op\":1,\"name\":\"jon.doge\",\"content\":\"gm\"}",
+      "reason": "\u00a75.3. A body with an op that is not text is not a body without one."
+    },
+    {
+      "id": "op-is-null",
+      "ok": false,
+      "carrier": "inscription-body",
+      "body": "{\"p\":\"dns\",\"op\":null,\"name\":\"jon.doge\",\"content\":\"gm\"}",
+      "reason": "\u00a75.3."
+    },
+    {
+      "id": "op-unknown",
+      "ok": false,
+      "carrier": "inscription-body",
+      "body": "{\"p\":\"dns\",\"op\":\"transfer\",\"name\":\"jon.doge\",\"content\":\"gm\"}",
+      "reason": "\u00a75.4."
+    },
+    {
+      "id": "no-op-and-nothing-to-write",
+      "ok": false,
+      "carrier": "inscription-body",
+      "body": "{\"p\":\"dns\",\"name\":\"jon.doge\"}",
+      "reason": "\u00a75.3. A config without an op writes at least one record."
+    },
+    {
+      "id": "no-op-and-nothing-valid-to-write",
+      "ok": false,
+      "carrier": "inscription-body",
+      "body": "{\"p\":\"dns\",\"name\":\"jon.doge\",\"url\":\"example.com\"}",
+      "reason": "\u00a75.3."
+    },
+    {
+      "id": "no-op-and-a-clear",
+      "ok": true,
+      "op": "config",
+      "body": "{\"p\":\"dns\",\"name\":\"jon.doge\",\"url\":\"\"}",
+      "name": "jon.doge",
+      "sets": {
+        "url": ""
+      }
+    },
+    {
+      "id": "config-that-writes-nothing",
+      "ok": true,
+      "op": "config",
+      "body": "{\"p\":\"dns\",\"op\":\"config\",\"name\":\"jon.doge\"}",
+      "name": "jon.doge",
+      "sets": {},
+      "reason": "\u00a75.3. With an op it is a config: the name counts as configured."
+    },
+    {
+      "id": "name-only-in-the-config-object",
+      "ok": false,
+      "carrier": "inscription-body",
+      "body": "{\"p\":\"dns\",\"op\":\"config\",\"config\":{\"name\":\"jon.doge\",\"content\":\"gm\"}}",
+      "reason": "\u00a75.3. p, op, name and bitwork are read at the top only."
+    },
+    {
+      "id": "name-with-a-space",
+      "ok": false,
+      "carrier": "inscription-body",
+      "body": "{\"p\":\"dns\",\"op\":\"config\",\"name\":\"jon.doge \",\"content\":\"gm\"}",
+      "reason": "\u00a75.2. The name is not trimmed."
+    },
+    {
+      "id": "primary-without-a-name",
+      "ok": false,
+      "carrier": "inscription-body",
+      "body": "{\"p\":\"dns\",\"op\":\"primary\"}",
+      "reason": "\u00a75.6. Only an empty text clears the choice."
+    },
+    {
+      "id": "primary-null",
+      "ok": false,
+      "carrier": "inscription-body",
+      "body": "{\"p\":\"dns\",\"op\":\"primary\",\"name\":null}",
+      "reason": "\u00a75.6."
+    },
+    {
+      "id": "primary-white-space",
+      "ok": false,
+      "carrier": "inscription-body",
+      "body": "{\"p\":\"dns\",\"op\":\"primary\",\"name\":\" \"}",
+      "reason": "\u00a75.6."
+    },
+    {
+      "id": "nested-too-deep",
+      "ok": false,
+      "carrier": "inscription-body",
+      "body": "{\"p\":\"dns\",\"op\":\"config\",\"name\":\"jon.doge\",\"x\":[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]}",
+      "reason": "\u00a75.2. 128 levels."
+    },
+    {
+      "id": "nested-as-deep-as-allowed",
+      "ok": true,
+      "op": "config",
+      "body": "{\"p\":\"dns\",\"op\":\"config\",\"name\":\"jon.doge\",\"x\":[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]}",
+      "name": "jon.doge",
+      "sets": {}
+    },
+    {
+      "id": "number-out-of-range",
+      "ok": false,
+      "carrier": "inscription-body",
+      "body": "{\"p\":\"dns\",\"op\":\"config\",\"name\":\"jon.doge\",\"x\":1e999}",
+      "reason": "\u00a75.2."
+    },
+    {
+      "id": "content-counts-characters-not-bytes",
+      "ok": true,
+      "op": "config",
+      "body": "{\"p\":\"dns\",\"op\":\"config\",\"name\":\"jon.doge\",\"content\":\"\ud83d\udc15\ud83d\udc15\ud83d\udc15\ud83d\udc15\ud83d\udc15\ud83d\udc15\ud83d\udc15\ud83d\udc15\ud83d\udc15\ud83d\udc15\ud83d\udc15\ud83d\udc15\ud83d\udc15\ud83d\udc15\ud83d\udc15\ud83d\udc15\ud83d\udc15\ud83d\udc15\ud83d\udc15\ud83d\udc15\ud83d\udc15\ud83d\udc15\ud83d\udc15\ud83d\udc15\ud83d\udc15\ud83d\udc15\ud83d\udc15\ud83d\udc15\ud83d\udc15\ud83d\udc15\ud83d\udc15\ud83d\udc15\ud83d\udc15\ud83d\udc15\ud83d\udc15\ud83d\udc15\ud83d\udc15\ud83d\udc15\ud83d\udc15\ud83d\udc15\ud83d\udc15\ud83d\udc15\ud83d\udc15\ud83d\udc15\ud83d\udc15\ud83d\udc15\ud83d\udc15\ud83d\udc15\ud83d\udc15\ud83d\udc15\ud83d\udc15\ud83d\udc15\ud83d\udc15\ud83d\udc15\ud83d\udc15\ud83d\udc15\ud83d\udc15\ud83d\udc15\ud83d\udc15\ud83d\udc15\ud83d\udc15\ud83d\udc15\ud83d\udc15\ud83d\udc15\ud83d\udc15\ud83d\udc15\ud83d\udc15\ud83d\udc15\ud83d\udc15\ud83d\udc15\ud83d\udc15\ud83d\udc15\ud83d\udc15\ud83d\udc15\ud83d\udc15\ud83d\udc15\ud83d\udc15\ud83d\udc15\ud83d\udc15\ud83d\udc15\ud83d\udc15\ud83d\udc15\ud83d\udc15\ud83d\udc15\ud83d\udc15\ud83d\udc15\ud83d\udc15\ud83d\udc15\ud83d\udc15\ud83d\udc15\ud83d\udc15\ud83d\udc15\ud83d\udc15\ud83d\udc15\ud83d\udc15\ud83d\udc15\ud83d\udc15\ud83d\udc15\ud83d\udc15\ud83d\udc15\ud83d\udc15\ud83d\udc15\ud83d\udc15\ud83d\udc15\ud83d\udc15\ud83d\udc15\ud83d\udc15\ud83d\udc15\ud83d\udc15\ud83d\udc15\ud83d\udc15\ud83d\udc15\ud83d\udc15\ud83d\udc15\ud83d\udc15\ud83d\udc15\ud83d\udc15\ud83d\udc15\ud83d\udc15\ud83d\udc15\ud83d\udc15\ud83d\udc15\ud83d\udc15\ud83d\udc15\ud83d\udc15\ud83d\udc15\ud83d\udc15\ud83d\udc15\ud83d\udc15\ud83d\udc15\ud83d\udc15\ud83d\udc15\ud83d\udc15\ud83d\udc15\ud83d\udc15\ud83d\udc15\ud83d\udc15\ud83d\udc15\ud83d\udc15\ud83d\udc15\ud83d\udc15\ud83d\udc15\ud83d\udc15\ud83d\udc15\ud83d\udc15\ud83d\udc15\ud83d\udc15\ud83d\udc15\ud83d\udc15\ud83d\udc15\ud83d\udc15\ud83d\udc15\ud83d\udc15\ud83d\udc15\ud83d\udc15\ud83d\udc15\ud83d\udc15\ud83d\udc15\ud83d\udc15\ud83d\udc15\ud83d\udc15\ud83d\udc15\ud83d\udc15\ud83d\udc15\ud83d\udc15\ud83d\udc15\ud83d\udc15\ud83d\udc15\ud83d\udc15\ud83d\udc15\ud83d\udc15\ud83d\udc15\ud83d\udc15\ud83d\udc15\ud83d\udc15\ud83d\udc15\ud83d\udc15\ud83d\udc15\ud83d\udc15\ud83d\udc15\ud83d\udc15\ud83d\udc15\ud83d\udc15\ud83d\udc15\ud83d\udc15\ud83d\udc15\ud83d\udc15\ud83d\udc15\ud83d\udc15\ud83d\udc15\ud83d\udc15\ud83d\udc15\ud83d\udc15\ud83d\udc15\ud83d\udc15\ud83d\udc15\ud83d\udc15\ud83d\udc15\ud83d\udc15\ud83d\udc15\ud83d\udc15\ud83d\udc15\ud83d\udc15\ud83d\udc15\ud83d\udc15\ud83d\udc15\ud83d\udc15\ud83d\udc15\ud83d\udc15\ud83d\udc15\ud83d\udc15\ud83d\udc15\ud83d\udc15\ud83d\udc15\ud83d\udc15\ud83d\udc15\ud83d\udc15\ud83d\udc15\ud83d\udc15\ud83d\udc15\ud83d\udc15\ud83d\udc15\ud83d\udc15\ud83d\udc15\ud83d\udc15\ud83d\udc15\ud83d\udc15\ud83d\udc15\ud83d\udc15\ud83d\udc15\ud83d\udc15\ud83d\udc15\ud83d\udc15\ud83d\udc15\ud83d\udc15\ud83d\udc15\ud83d\udc15\ud83d\udc15\ud83d\udc15\ud83d\udc15\ud83d\udc15\ud83d\udc15\ud83d\udc15\ud83d\udc15\ud83d\udc15\ud83d\udc15\ud83d\udc15\ud83d\udc15\ud83d\udc15\ud83d\udc15\ud83d\udc15\ud83d\udc15\ud83d\udc15\ud83d\udc15\ud83d\udc15\ud83d\udc15\ud83d\udc15\ud83d\udc15\ud83d\udc15\ud83d\udc15\ud83d\udc15\ud83d\udc15\ud83d\udc15\ud83d\udc15\ud83d\udc15\ud83d\udc15\ud83d\udc15\ud83d\udc15\ud83d\udc15\ud83d\udc15\ud83d\udc15\ud83d\udc15\ud83d\udc15\ud83d\udc15\ud83d\udc15\ud83d\udc15\ud83d\udc15\ud83d\udc15\ud83d\udc15\ud83d\udc15\"}",
+      "name": "jon.doge",
+      "sets": {
+        "content": "\ud83d\udc15\ud83d\udc15\ud83d\udc15\ud83d\udc15\ud83d\udc15\ud83d\udc15\ud83d\udc15\ud83d\udc15\ud83d\udc15\ud83d\udc15\ud83d\udc15\ud83d\udc15\ud83d\udc15\ud83d\udc15\ud83d\udc15\ud83d\udc15\ud83d\udc15\ud83d\udc15\ud83d\udc15\ud83d\udc15\ud83d\udc15\ud83d\udc15\ud83d\udc15\ud83d\udc15\ud83d\udc15\ud83d\udc15\ud83d\udc15\ud83d\udc15\ud83d\udc15\ud83d\udc15\ud83d\udc15\ud83d\udc15\ud83d\udc15\ud83d\udc15\ud83d\udc15\ud83d\udc15\ud83d\udc15\ud83d\udc15\ud83d\udc15\ud83d\udc15\ud83d\udc15\ud83d\udc15\ud83d\udc15\ud83d\udc15\ud83d\udc15\ud83d\udc15\ud83d\udc15\ud83d\udc15\ud83d\udc15\ud83d\udc15\ud83d\udc15\ud83d\udc15\ud83d\udc15\ud83d\udc15\ud83d\udc15\ud83d\udc15\ud83d\udc15\ud83d\udc15\ud83d\udc15\ud83d\udc15\ud83d\udc15\ud83d\udc15\ud83d\udc15\ud83d\udc15\ud83d\udc15\ud83d\udc15\ud83d\udc15\ud83d\udc15\ud83d\udc15\ud83d\udc15\ud83d\udc15\ud83d\udc15\ud83d\udc15\ud83d\udc15\ud83d\udc15\ud83d\udc15\ud83d\udc15\ud83d\udc15\ud83d\udc15\ud83d\udc15\ud83d\udc15\ud83d\udc15\ud83d\udc15\ud83d\udc15\ud83d\udc15\ud83d\udc15\ud83d\udc15\ud83d\udc15\ud83d\udc15\ud83d\udc15\ud83d\udc15\ud83d\udc15\ud83d\udc15\ud83d\udc15\ud83d\udc15\ud83d\udc15\ud83d\udc15\ud83d\udc15\ud83d\udc15\ud83d\udc15\ud83d\udc15\ud83d\udc15\ud83d\udc15\ud83d\udc15\ud83d\udc15\ud83d\udc15\ud83d\udc15\ud83d\udc15\ud83d\udc15\ud83d\udc15\ud83d\udc15\ud83d\udc15\ud83d\udc15\ud83d\udc15\ud83d\udc15\ud83d\udc15\ud83d\udc15\ud83d\udc15\ud83d\udc15\ud83d\udc15\ud83d\udc15\ud83d\udc15\ud83d\udc15\ud83d\udc15\ud83d\udc15\ud83d\udc15\ud83d\udc15\ud83d\udc15\ud83d\udc15\ud83d\udc15\ud83d\udc15\ud83d\udc15\ud83d\udc15\ud83d\udc15\ud83d\udc15\ud83d\udc15\ud83d\udc15\ud83d\udc15\ud83d\udc15\ud83d\udc15\ud83d\udc15\ud83d\udc15\ud83d\udc15\ud83d\udc15\ud83d\udc15\ud83d\udc15\ud83d\udc15\ud83d\udc15\ud83d\udc15\ud83d\udc15\ud83d\udc15\ud83d\udc15\ud83d\udc15\ud83d\udc15\ud83d\udc15\ud83d\udc15\ud83d\udc15\ud83d\udc15\ud83d\udc15\ud83d\udc15\ud83d\udc15\ud83d\udc15\ud83d\udc15\ud83d\udc15\ud83d\udc15\ud83d\udc15\ud83d\udc15\ud83d\udc15\ud83d\udc15\ud83d\udc15\ud83d\udc15\ud83d\udc15\ud83d\udc15\ud83d\udc15\ud83d\udc15\ud83d\udc15\ud83d\udc15\ud83d\udc15\ud83d\udc15\ud83d\udc15\ud83d\udc15\ud83d\udc15\ud83d\udc15\ud83d\udc15\ud83d\udc15\ud83d\udc15\ud83d\udc15\ud83d\udc15\ud83d\udc15\ud83d\udc15\ud83d\udc15\ud83d\udc15\ud83d\udc15\ud83d\udc15\ud83d\udc15\ud83d\udc15\ud83d\udc15\ud83d\udc15\ud83d\udc15\ud83d\udc15\ud83d\udc15\ud83d\udc15\ud83d\udc15\ud83d\udc15\ud83d\udc15\ud83d\udc15\ud83d\udc15\ud83d\udc15\ud83d\udc15\ud83d\udc15\ud83d\udc15\ud83d\udc15\ud83d\udc15\ud83d\udc15\ud83d\udc15\ud83d\udc15\ud83d\udc15\ud83d\udc15\ud83d\udc15\ud83d\udc15\ud83d\udc15\ud83d\udc15\ud83d\udc15\ud83d\udc15\ud83d\udc15\ud83d\udc15\ud83d\udc15\ud83d\udc15\ud83d\udc15\ud83d\udc15\ud83d\udc15\ud83d\udc15\ud83d\udc15\ud83d\udc15\ud83d\udc15\ud83d\udc15\ud83d\udc15\ud83d\udc15\ud83d\udc15\ud83d\udc15\ud83d\udc15\ud83d\udc15\ud83d\udc15\ud83d\udc15\ud83d\udc15\ud83d\udc15\ud83d\udc15\ud83d\udc15\ud83d\udc15\ud83d\udc15\ud83d\udc15\ud83d\udc15\ud83d\udc15\ud83d\udc15\ud83d\udc15\ud83d\udc15\ud83d\udc15\ud83d\udc15\ud83d\udc15\ud83d\udc15\ud83d\udc15\ud83d\udc15\ud83d\udc15\ud83d\udc15\ud83d\udc15\ud83d\udc15\ud83d\udc15\ud83d\udc15\ud83d\udc15\ud83d\udc15\ud83d\udc15\ud83d\udc15\ud83d\udc15\ud83d\udc15\ud83d\udc15\ud83d\udc15\ud83d\udc15\ud83d\udc15\ud83d\udc15\ud83d\udc15"
+      }
+    },
+    {
+      "id": "content-too-long",
+      "ok": true,
+      "op": "config",
+      "body": "{\"p\":\"dns\",\"op\":\"config\",\"name\":\"jon.doge\",\"content\":\"\ud83d\udc15\ud83d\udc15\ud83d\udc15\ud83d\udc15\ud83d\udc15\ud83d\udc15\ud83d\udc15\ud83d\udc15\ud83d\udc15\ud83d\udc15\ud83d\udc15\ud83d\udc15\ud83d\udc15\ud83d\udc15\ud83d\udc15\ud83d\udc15\ud83d\udc15\ud83d\udc15\ud83d\udc15\ud83d\udc15\ud83d\udc15\ud83d\udc15\ud83d\udc15\ud83d\udc15\ud83d\udc15\ud83d\udc15\ud83d\udc15\ud83d\udc15\ud83d\udc15\ud83d\udc15\ud83d\udc15\ud83d\udc15\ud83d\udc15\ud83d\udc15\ud83d\udc15\ud83d\udc15\ud83d\udc15\ud83d\udc15\ud83d\udc15\ud83d\udc15\ud83d\udc15\ud83d\udc15\ud83d\udc15\ud83d\udc15\ud83d\udc15\ud83d\udc15\ud83d\udc15\ud83d\udc15\ud83d\udc15\ud83d\udc15\ud83d\udc15\ud83d\udc15\ud83d\udc15\ud83d\udc15\ud83d\udc15\ud83d\udc15\ud83d\udc15\ud83d\udc15\ud83d\udc15\ud83d\udc15\ud83d\udc15\ud83d\udc15\ud83d\udc15\ud83d\udc15\ud83d\udc15\ud83d\udc15\ud83d\udc15\ud83d\udc15\ud83d\udc15\ud83d\udc15\ud83d\udc15\ud83d\udc15\ud83d\udc15\ud83d\udc15\ud83d\udc15\ud83d\udc15\ud83d\udc15\ud83d\udc15\ud83d\udc15\ud83d\udc15\ud83d\udc15\ud83d\udc15\ud83d\udc15\ud83d\udc15\ud83d\udc15\ud83d\udc15\ud83d\udc15\ud83d\udc15\ud83d\udc15\ud83d\udc15\ud83d\udc15\ud83d\udc15\ud83d\udc15\ud83d\udc15\ud83d\udc15\ud83d\udc15\ud83d\udc15\ud83d\udc15\ud83d\udc15\ud83d\udc15\ud83d\udc15\ud83d\udc15\ud83d\udc15\ud83d\udc15\ud83d\udc15\ud83d\udc15\ud83d\udc15\ud83d\udc15\ud83d\udc15\ud83d\udc15\ud83d\udc15\ud83d\udc15\ud83d\udc15\ud83d\udc15\ud83d\udc15\ud83d\udc15\ud83d\udc15\ud83d\udc15\ud83d\udc15\ud83d\udc15\ud83d\udc15\ud83d\udc15\ud83d\udc15\ud83d\udc15\ud83d\udc15\ud83d\udc15\ud83d\udc15\ud83d\udc15\ud83d\udc15\ud83d\udc15\ud83d\udc15\ud83d\udc15\ud83d\udc15\ud83d\udc15\ud83d\udc15\ud83d\udc15\ud83d\udc15\ud83d\udc15\ud83d\udc15\ud83d\udc15\ud83d\udc15\ud83d\udc15\ud83d\udc15\ud83d\udc15\ud83d\udc15\ud83d\udc15\ud83d\udc15\ud83d\udc15\ud83d\udc15\ud83d\udc15\ud83d\udc15\ud83d\udc15\ud83d\udc15\ud83d\udc15\ud83d\udc15\ud83d\udc15\ud83d\udc15\ud83d\udc15\ud83d\udc15\ud83d\udc15\ud83d\udc15\ud83d\udc15\ud83d\udc15\ud83d\udc15\ud83d\udc15\ud83d\udc15\ud83d\udc15\ud83d\udc15\ud83d\udc15\ud83d\udc15\ud83d\udc15\ud83d\udc15\ud83d\udc15\ud83d\udc15\ud83d\udc15\ud83d\udc15\ud83d\udc15\ud83d\udc15\ud83d\udc15\ud83d\udc15\ud83d\udc15\ud83d\udc15\ud83d\udc15\ud83d\udc15\ud83d\udc15\ud83d\udc15\ud83d\udc15\ud83d\udc15\ud83d\udc15\ud83d\udc15\ud83d\udc15\ud83d\udc15\ud83d\udc15\ud83d\udc15\ud83d\udc15\ud83d\udc15\ud83d\udc15\ud83d\udc15\ud83d\udc15\ud83d\udc15\ud83d\udc15\ud83d\udc15\ud83d\udc15\ud83d\udc15\ud83d\udc15\ud83d\udc15\ud83d\udc15\ud83d\udc15\ud83d\udc15\ud83d\udc15\ud83d\udc15\ud83d\udc15\ud83d\udc15\ud83d\udc15\ud83d\udc15\ud83d\udc15\ud83d\udc15\ud83d\udc15\ud83d\udc15\ud83d\udc15\ud83d\udc15\ud83d\udc15\ud83d\udc15\ud83d\udc15\ud83d\udc15\ud83d\udc15\ud83d\udc15\ud83d\udc15\ud83d\udc15\ud83d\udc15\ud83d\udc15\ud83d\udc15\ud83d\udc15\ud83d\udc15\ud83d\udc15\ud83d\udc15\ud83d\udc15\ud83d\udc15\ud83d\udc15\ud83d\udc15\ud83d\udc15\ud83d\udc15\ud83d\udc15\ud83d\udc15\ud83d\udc15\ud83d\udc15\ud83d\udc15\ud83d\udc15\ud83d\udc15\ud83d\udc15\ud83d\udc15\ud83d\udc15\ud83d\udc15\ud83d\udc15\ud83d\udc15\ud83d\udc15\ud83d\udc15\ud83d\udc15\ud83d\udc15\ud83d\udc15\ud83d\udc15\ud83d\udc15\ud83d\udc15\ud83d\udc15\ud83d\udc15\ud83d\udc15\ud83d\udc15\ud83d\udc15\ud83d\udc15\ud83d\udc15\ud83d\udc15\ud83d\udc15\ud83d\udc15\ud83d\udc15\ud83d\udc15\ud83d\udc15\ud83d\udc15\ud83d\udc15\ud83d\udc15\ud83d\udc15\ud83d\udc15\",\"url\":\"https://example.com\"}",
+      "name": "jon.doge",
+      "sets": {
+        "url": "https://example.com"
+      }
+    },
+    {
+      "id": "values-are-trimmed",
+      "ok": true,
+      "op": "config",
+      "body": "{\"p\":\"dns\",\"op\":\"config\",\"name\":\"jon.doge\",\"url\":\" https://example.com\\n\",\"address\":\" D6jAsjkrEUmi6YPZF29D4vHouqNvThX6Dn \"}",
+      "name": "jon.doge",
+      "sets": {
+        "url": "https://example.com",
+        "address": "D6jAsjkrEUmi6YPZF29D4vHouqNvThX6Dn"
+      }
+    },
+    {
+      "id": "white-space-clears",
+      "ok": true,
+      "op": "config",
+      "body": "{\"p\":\"dns\",\"op\":\"config\",\"name\":\"jon.doge\",\"content\":\"  \"}",
+      "name": "jon.doge",
+      "sets": {
+        "content": ""
+      }
+    },
+    {
+      "id": "url-needs-a-host",
+      "ok": true,
+      "op": "config",
+      "body": "{\"p\":\"dns\",\"op\":\"config\",\"name\":\"jon.doge\",\"url\":\"https:///x\",\"content\":\"gm\"}",
+      "name": "jon.doge",
+      "sets": {
+        "content": "gm"
+      }
+    },
+    {
+      "id": "url-with-a-space-in-it",
+      "ok": true,
+      "op": "config",
+      "body": "{\"p\":\"dns\",\"op\":\"config\",\"name\":\"jon.doge\",\"url\":\"https://example.com/a b\",\"content\":\"gm\"}",
+      "name": "jon.doge",
+      "sets": {
+        "content": "gm"
+      }
+    },
+    {
+      "id": "inscription-id-is-lowercased",
+      "ok": true,
+      "op": "config",
+      "body": "{\"p\":\"dns\",\"op\":\"config\",\"name\":\"jon.doge\",\"site\":\"ABABABABABABABABABABABABABABABABABABABABABABABABABABABABABABABABI0\"}",
+      "name": "jon.doge",
+      "sets": {
+        "site": "ababababababababababababababababababababababababababababababababi0"
+      },
+      "reason": "\u00a77. Any case is read, small letters are stored."
+    },
+    {
+      "id": "inscription-id-hex-any-case",
+      "ok": true,
+      "op": "config",
+      "body": "{\"p\":\"dns\",\"op\":\"config\",\"name\":\"jon.doge\",\"site\":\"ABABABABABABABABABABABABABABABABABABABABABABABABABABABABABABABABi0\"}",
+      "name": "jon.doge",
+      "sets": {
+        "site": "ababababababababababababababababababababababababababababababababi0"
+      }
+    },
+    {
+      "id": "inscription-id-leading-zero",
+      "ok": true,
+      "op": "config",
+      "body": "{\"p\":\"dns\",\"op\":\"config\",\"name\":\"jon.doge\",\"site\":\"ababababababababababababababababababababababababababababababababi00\"}",
+      "name": "jon.doge",
+      "sets": {}
+    },
+    {
+      "id": "avatar-http-is-not-enough",
+      "ok": true,
+      "op": "config",
+      "body": "{\"p\":\"dns\",\"op\":\"config\",\"name\":\"jon.doge\",\"avatar\":\"http://example.com/a.png\",\"banner\":\"https://example.com/b.png\"}",
+      "name": "jon.doge",
+      "sets": {
+        "banner": "https://example.com/b.png"
+      }
+    },
+    {
+      "id": "cname-is-the-name-itself",
+      "ok": true,
+      "op": "config",
+      "body": "{\"p\":\"dns\",\"op\":\"config\",\"name\":\"jon.doge\",\"cname\":\"Jon.doge\",\"content\":\"gm\"}",
+      "name": "jon.doge",
+      "sets": {
+        "content": "gm"
+      }
+    },
+    {
+      "id": "cname-is-stored-lowercase",
+      "ok": true,
+      "op": "config",
+      "body": "{\"p\":\"dns\",\"op\":\"config\",\"name\":\"jon.doge\",\"cname\":\"Such.Doge\"}",
+      "name": "jon.doge",
+      "sets": {
+        "cname": "such.doge"
+      }
+    },
+    {
+      "id": "nostr-npub",
+      "ok": true,
+      "op": "config",
+      "body": "{\"p\":\"dns\",\"op\":\"config\",\"name\":\"jon.doge\",\"nostr\":\"npub1hdrjakuxszd8vxfkmyx8pt45x3np32n3mfaqpstwxdyxxjv3pr7s9ux9q3\"}",
+      "name": "jon.doge",
+      "sets": {
+        "nostr": "npub1hdrjakuxszd8vxfkmyx8pt45x3np32n3mfaqpstwxdyxxjv3pr7s9ux9q3"
+      }
+    },
+    {
+      "id": "nostr-npub-typo",
+      "ok": true,
+      "op": "config",
+      "body": "{\"p\":\"dns\",\"op\":\"config\",\"name\":\"jon.doge\",\"nostr\":\"npub1hdrjakuxszd8vxfkmyx8pt45x3np32n3mfaqpstwxdyxxjv3pr7s9ux9qq\"}",
+      "name": "jon.doge",
+      "sets": {}
+    },
+    {
+      "id": "nostr-npub-mixed-case",
+      "ok": true,
+      "op": "config",
+      "body": "{\"p\":\"dns\",\"op\":\"config\",\"name\":\"jon.doge\",\"nostr\":\"npub1hdrjaKUXSZD8VXFKMYX8PT45X3NP32N3MFAQPSTWXDYXXJV3PR7S9UX9Q3\"}",
+      "name": "jon.doge",
+      "sets": {}
+    },
+    {
+      "id": "lightning-address-lowercased",
+      "ok": true,
+      "op": "config",
+      "body": "{\"p\":\"dns\",\"op\":\"config\",\"name\":\"jon.doge\",\"lightning\":\"Jon@Pay.Example.com\"}",
+      "name": "jon.doge",
+      "sets": {
+        "lightning": "jon@pay.example.com"
+      }
+    },
+    {
+      "id": "lightning-needs-a-dot",
+      "ok": true,
+      "op": "config",
+      "body": "{\"p\":\"dns\",\"op\":\"config\",\"name\":\"jon.doge\",\"lightning\":\"jon@localhost\"}",
+      "name": "jon.doge",
+      "sets": {}
+    },
+    {
+      "id": "lightning-lnurl",
+      "ok": true,
+      "op": "config",
+      "body": "{\"p\":\"dns\",\"op\":\"config\",\"name\":\"jon.doge\",\"lud16\":\"LNURL1DP68GURN8GHJ7URP0YHX27RPD4CXCEFWVDHK6TMVDE6HYMRS9A4X7MSPUV3TG\"}",
+      "name": "jon.doge",
+      "sets": {
+        "lightning": "lnurl1dp68gurn8ghj7urp0yhx27rpd4cxcefwvdhk6tmvde6hymrs9a4x7mspuv3tg"
+      }
+    },
+    {
+      "id": "lightning-lnurl-typo",
+      "ok": true,
+      "op": "config",
+      "body": "{\"p\":\"dns\",\"op\":\"config\",\"name\":\"jon.doge\",\"lightning\":\"lnurl1dp68gurn8ghj7urp0yhx27rpd4cxcefwvdhk6tmvde6hymrs9a4x7mspuv3tq\"}",
+      "name": "jon.doge",
+      "sets": {}
+    },
+    {
+      "id": "featured-first-six-once",
+      "ok": true,
+      "op": "config",
+      "body": "{\"p\":\"dns\",\"op\":\"config\",\"name\":\"jon.doge\",\"featured\":[\"ababababababababababababababababababababababababababababababababi0\",\"ababababababababababababababababababababababababababababababababi0\",\"x\",3,\"ababababababababababababababababababababababababababababababababi1\",\"ababababababababababababababababababababababababababababababababi2\",\"ababababababababababababababababababababababababababababababababi3\",\"ababababababababababababababababababababababababababababababababi4\",\"ababababababababababababababababababababababababababababababababi5\",\"ababababababababababababababababababababababababababababababababi6\",\"ababababababababababababababababababababababababababababababababi7\"]}",
+      "name": "jon.doge",
+      "sets": {
+        "featured": [
+          "ababababababababababababababababababababababababababababababababi0",
+          "ababababababababababababababababababababababababababababababababi1",
+          "ababababababababababababababababababababababababababababababababi2",
+          "ababababababababababababababababababababababababababababababababi3",
+          "ababababababababababababababababababababababababababababababababi4",
+          "ababababababababababababababababababababababababababababababababi5"
+        ]
+      }
+    },
+    {
+      "id": "featured-nothing-valid",
+      "ok": true,
+      "op": "config",
+      "body": "{\"p\":\"dns\",\"op\":\"config\",\"name\":\"jon.doge\",\"featured\":[\"x\"]}",
+      "name": "jon.doge",
+      "sets": {}
+    },
+    {
+      "id": "txt-keys",
+      "ok": true,
+      "op": "config",
+      "body": "{\"p\":\"dns\",\"op\":\"config\",\"name\":\"jon.doge\",\"txt\":{\"ok-1\":\" gm \",\"Bad\":\"x\",\"a_b\":\"x\",\"c\":5,\"d\":\"\"}}",
+      "name": "jon.doge",
+      "sets": {
+        "txt": {
+          "ok-1": "gm",
+          "d": ""
+        }
+      }
+    },
+    {
+      "id": "txt-with-nine-keys",
+      "ok": true,
+      "op": "config",
+      "body": "{\"p\":\"dns\",\"op\":\"config\",\"name\":\"jon.doge\",\"txt\":{\"k0\":\"x\",\"k1\":\"x\",\"k2\":\"x\",\"k3\":\"x\",\"k4\":\"x\",\"k5\":\"x\",\"k6\":\"x\",\"k7\":\"x\",\"k8\":\"x\"},\"content\":\"gm\"}",
+      "name": "jon.doge",
+      "sets": {
+        "content": "gm"
+      },
+      "reason": "\u00a77. More than 8 keys: which 8 would depend on the reader."
+    },
+    {
+      "id": "txt-null",
+      "ok": true,
+      "op": "config",
+      "body": "{\"p\":\"dns\",\"op\":\"config\",\"name\":\"jon.doge\",\"txt\":null}",
+      "name": "jon.doge",
+      "sets": {
+        "txt": null
+      }
+    },
+    {
+      "id": "list-is-not-a-list",
+      "ok": true,
+      "op": "config",
+      "body": "{\"p\":\"dns\",\"op\":\"config\",\"name\":\"jon.doge\",\"addresses\":\"D6jAsjkrEUmi6YPZF29D4vHouqNvThX6Dn\",\"featured\":\"ababababababababababababababababababababababababababababababababi0\"}",
+      "name": "jon.doge",
+      "sets": {}
+    },
+    {
+      "id": "site-cleared-next-to-a-map",
+      "ok": true,
+      "op": "config",
+      "body": "{\"p\":\"dns\",\"op\":\"config\",\"name\":\"jon.doge\",\"site\":\"\",\"map\":{\"/\":\"ababababababababababababababababababababababababababababababababi0\"}}",
+      "name": "jon.doge",
+      "site_is_self": false,
+      "sets": {
+        "site": ""
+      },
+      "reason": "\u00a77.1. A written site decides, also when it clears."
+    },
+    {
+      "id": "site-not-valid-next-to-a-map",
+      "ok": true,
+      "op": "config",
+      "body": "{\"p\":\"dns\",\"op\":\"config\",\"name\":\"jon.doge\",\"site\":\"x\",\"map\":{\"/\":\"ababababababababababababababababababababababababababababababababi0\"}}",
+      "name": "jon.doge",
+      "site_is_self": false,
+      "sets": {},
+      "reason": "\u00a77.1."
+    },
+    {
+      "id": "site-not-text-next-to-a-map",
+      "ok": true,
+      "op": "config",
+      "body": "{\"p\":\"dns\",\"op\":\"config\",\"name\":\"jon.doge\",\"site\":5,\"map\":{\"/\":\"ababababababababababababababababababababababababababababababababi0\"}}",
+      "name": "jon.doge",
+      "site_is_self": true
+    },
+    {
+      "id": "dot-lookalike-arabic-zero",
+      "ok": false,
+      "carrier": "inscription-body",
+      "body": "a\u0660.doge",
+      "reason": "\u00a76, data/dot-slash-lookalikes.txt."
+    },
+    {
+      "id": "slash-lookalike",
+      "ok": false,
+      "carrier": "inscription-body",
+      "body": "a\u2044b.doge",
+      "reason": "\u00a76."
+    },
+    {
+      "id": "fullwidth-full-stop",
+      "ok": false,
+      "carrier": "inscription-body",
+      "body": "jon\uff0edoge",
+      "reason": "\u00a76. Refused, not folded."
+    },
+    {
+      "id": "emoji-selector-alone",
+      "ok": false,
+      "carrier": "inscription-body",
+      "body": "jon\ufe0f.doge",
+      "reason": "\u00a76. A variation selector follows an emoji or belongs to a keycap."
+    },
+    {
+      "id": "keycap",
+      "ok": true,
+      "op": "register",
+      "body": "1\ufe0f\u20e3.doge",
+      "name": "1\ufe0f\u20e3.doge"
+    },
+    {
+      "id": "joiner-before-a-letter",
+      "ok": false,
+      "carrier": "inscription-body",
+      "body": "\ud83d\udc15\u200da.doge",
+      "reason": "\u00a76."
+    },
+    {
+      "id": "hangul-filler",
+      "ok": false,
+      "carrier": "inscription-body",
+      "body": "jon\u3164.doge",
+      "reason": "\u00a76. It draws nothing."
     }
   ],
   "look_keys_notes": "The look key of a name (spec 6.1): remove U+FE0E and U+FE0F, then NFC, then ASCII lowercase. Names with the same look key are twins. It never decides who owns a name.",

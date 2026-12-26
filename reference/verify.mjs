@@ -145,9 +145,9 @@ const big = (bytes) => BigInt(`0x${toHex(bytes) || '0'}`);
 const text = (bytes) => new TextDecoder().decode(bytes);
 
 const B58 = '123456789ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz';
-/** The Dogecoin address (D…) of a key hash. */
-export function addressOf(hash) {
-  const body = join([Uint8Array.of(0x1e), hash]);
+/** The Dogecoin address of a hash: of a key (D…), or with version 0x16 of a script (9… or A…). */
+export function addressOf(hash, version = 0x1e) {
+  const body = join([Uint8Array.of(version), hash]);
   let n = big(join([body, hash256(body).subarray(0, 4)]));
   let out = '';
   for (; n; n /= 58n) out = B58[Number(n % 58n)] + out;
@@ -168,8 +168,10 @@ export function isDogecoinAddress(address) {
 
 // ---------- names ----------
 
-/** Only ASCII letters change case: `Ðoge.doge` and `ðoge.doge` are different names. */
-export const lowerName = (name) => String(name ?? '').trim().replace(/[A-Z]/g, (c) => c.toLowerCase());
+/** Fullwidth letters become ASCII (not the full stop), then only ASCII letters change case: `Ðoge` and `ðoge` stay two names. */
+export const lowerName = (name) => String(name ?? '').trim()
+  .replace(/[\uFF01-\uFF0D\uFF0F-\uFF5E]/g, (c) => String.fromCharCode(c.charCodeAt(0) - 0xfee0))
+  .replace(/[A-Z]/g, (c) => c.toLowerCase());
 
 /** What a name looks like. Two names with the same look key are twins: different names, same picture (spec §6.1). */
 export const lookKey = (name) => lowerName(String(name).replace(/[\uFE0E\uFE0F]/g, '').normalize('NFC'));
@@ -204,7 +206,7 @@ export function readTx(hex) {
 }
 
 /** What a push-only script pushes, or null when it does anything else. */
-function pushes(script) {
+export function pushes(script) {
   const out = [];
   for (let i = 0; i < script.length; ) {
     const op = script[i++];
@@ -233,10 +235,9 @@ function pushes(script) {
 export function readInscription(txs) {
   const [first, ...rest] = Array.isArray(txs) ? txs : [txs];
   let list = pushes(first.inputs[0].script);
-  if (!list || !list[0] || text(list[0]) !== 'ord' || list.length < 4) return null;
-  // The oldest form: "ord", type, 0, body.
-  if (text(list[1]).includes('/')) return { type: text(list[1]), body: list[3], left: 0 };
+  if (!list || !list[0] || text(list[0]) !== 'ord' || list.length < 4 || list[1].length > 8) return null;
   let left = number(list[1]);
+  if (!left) return null;
   const type = text(list[2]);
   const body = [];
   list = list.slice(3);
@@ -386,9 +387,13 @@ const wholeText = (key, v) => {
 /** The value of a record that has more than one name: the first of them that is text decides (spec §5.2). */
 export const recordText = (body, ...names) => names.map((n) => body[n]).find((v) => typeof v === 'string');
 
+/** Takes out a comma that has only JSON white space between it and a closing bracket. Text in quotes is left alone. */
+export const looseCommas = (json) => json.replace(/"(?:[^"\\]|\\.)*"|,(?=[ \t\r\n]*[}\]])/gs, (m) => (m === ',' ? '' : m));
+
 /** A dns body as JSON, with the trailing commas indexers allow and `config` fields read as its own (spec §5.2, §5.3). */
 export function dnsBody(source) {
-  for (const json of [source, source.replaceAll(',}', '}').replaceAll(',]', ']')]) {
+  if (!source.trimStart().startsWith('{')) return null;
+  for (const json of [source, looseCommas(source)]) {
     try {
       const v = JSON.parse(json, wholeText);
       if (!v || typeof v !== 'object' || String(v.p).toLowerCase() !== 'dns') return null;
@@ -403,6 +408,6 @@ export function dnsBody(source) {
 /** Is this file a claim of `name`? (spec §5.1, §5.2) */
 export function claimsName(source, name) {
   const body = dnsBody(source);
-  if (body) return /^reg(ister)?$/i.test(String(body.op)) && lowerName(body.name) === name;
-  return lowerName(source.trim().split(/\s/)[0]) === name;
+  if (body) return /^reg(ister)?$/i.test(String(body.op)) && typeof body.name === 'string' && lowerName(`|${body.name}|`) === `|${name}|`;
+  return !source.trimStart().startsWith('{') && lowerName(source.trim().split(/\s/)[0]) === name;
 }

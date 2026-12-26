@@ -54,15 +54,16 @@ describe('the spec’s vectors', () => {
   });
 
   it('write exactly these pay-tos and links', () => {
-    const cases = vectors.filter((v) => v.sets);
+    // The other records are for names.test.mjs.
+    const cases = vectors.filter((v) => v.sets && Object.keys(v.sets).length && Object.keys(v.sets).every((k) => ['address', 'addresses', 'url'].includes(k)));
     assert.ok(cases.length >= 15);
     for (const { id, body, name, sets } of cases) {
       const b = dnsBody(body);
       assert.equal(b.name, name, id);
       const address = recordText(b, 'address', 'rev')?.trim();
       const many = Array.isArray(b.addresses) ? b.addresses.filter(isDogecoinAddress) : [];
-      const url = recordText(b, 'url', 'website');
-      const got = { ...((address === '' || isDogecoinAddress(address)) && { address }), ...(many.length && { addresses: many }), ...(url && { url }) };
+      const url = recordText(b, 'url', 'website')?.trim();
+      const got = { ...((address === '' || isDogecoinAddress(address)) && { address }), ...(many.length && { addresses: many }), ...((url === '' || /^https?:/.test(url)) && { url }) };
       assert.deepEqual(got, sets, id);
     }
   });

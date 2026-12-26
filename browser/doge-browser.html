@@ -292,8 +292,8 @@ const number = (bytes) => bytes.reduce((n, b, i) => n + b * 256 ** i, 0);
 const big = (bytes) => BigInt(`0x${toHex(bytes) || '0'}`);
 const text = (bytes) => new TextDecoder().decode(bytes);
 const B58 = '123456789ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz';
-function addressOf(hash) {
- const body = join([Uint8Array.of(0x1e), hash]);
+function addressOf(hash, version = 0x1e) {
+ const body = join([Uint8Array.of(version), hash]);
  let n = big(join([body, hash256(body).subarray(0, 4)]));
  let out = '';
  for (; n; n /= 58n) out = B58[Number(n % 58n)] + out;
@@ -309,7 +309,9 @@ function isDogecoinAddress(address) {
  const bytes = fromHex(hex);
  return (bytes[0] === 0x1e || bytes[0] === 0x16) && same(hash256(bytes.subarray(0, 21)).subarray(0, 4), bytes.subarray(21));
 }
-const lowerName = (name) => String(name ?? '').trim().replace(/[A-Z]/g, (c) => c.toLowerCase());
+const lowerName = (name) => String(name ?? '').trim()
+ .replace(/[\uFF01-\uFF0D\uFF0F-\uFF5E]/g, (c) => String.fromCharCode(c.charCodeAt(0) - 0xfee0))
+ .replace(/[A-Z]/g, (c) => c.toLowerCase());
 const lookKey = (name) => lowerName(String(name).replace(/[\uFE0E\uFE0F]/g, '').normalize('NFC'));
 function readTx(hex) {
  const raw = fromHex(hex);
@@ -360,9 +362,9 @@ function pushes(script) {
 function readInscription(txs) {
  const [first, ...rest] = Array.isArray(txs) ? txs : [txs];
  let list = pushes(first.inputs[0].script);
- if (!list || !list[0] || text(list[0]) !== 'ord' || list.length < 4) return null;
- if (text(list[1]).includes('/')) return { type: text(list[1]), body: list[3], left: 0 };
+ if (!list || !list[0] || text(list[0]) !== 'ord' || list.length < 4 || list[1].length > 8) return null;
  let left = number(list[1]);
+ if (!left) return null;
  const type = text(list[2]);
  const body = [];
  list = list.slice(3);
@@ -487,8 +489,10 @@ const wholeText = (key, v) => {
  return v;
 };
 const recordText = (body, ...names) => names.map((n) => body[n]).find((v) => typeof v === 'string');
+const looseCommas = (json) => json.replace(/"(?:[^"\\]|\\.)*"|,(?=[ \t\r\n]*[}\]])/gs, (m) => (m === ',' ? '' : m));
 function dnsBody(source) {
- for (const json of [source, source.replaceAll(',}', '}').replaceAll(',]', ']')]) {
+ if (!source.trimStart().startsWith('{')) return null;
+ for (const json of [source, looseCommas(source)]) {
   try {
    const v = JSON.parse(json, wholeText);
    if (!v || typeof v !== 'object' || String(v.p).toLowerCase() !== 'dns') return null;
@@ -500,8 +504,8 @@ function dnsBody(source) {
 }
 function claimsName(source, name) {
  const body = dnsBody(source);
- if (body) return /^reg(ister)?$/i.test(String(body.op)) && lowerName(body.name) === name;
- return lowerName(source.trim().split(/\s/)[0]) === name;
+ if (body) return /^reg(ister)?$/i.test(String(body.op)) && typeof body.name === 'string' && lowerName(`|${body.name}|`) === `|${name}|`;
+ return !source.trimStart().startsWith('{') && lowerName(source.trim().split(/\s/)[0]) === name;
 }
 const DEFAULTS = {
  index: ['https://doginals.lol/api/indexer/api/dns/name/{name}'],

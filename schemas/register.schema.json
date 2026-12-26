@@ -26,7 +26,7 @@
     "avatar": { "type": "string" },
     "content": { "type": "string", "maxLength": 280 },
     "banner": { "type": "string", "maxLength": 128, "description": "Profile background: inscription id or https URL." },
-    "featured": { "type": "array", "maxItems": 6, "items": { "type": "string", "pattern": "^[0-9a-f]{64}i[0-9]+$" }, "description": "Inscription ids shown first on a profile." },
+    "featured": { "type": "array", "maxItems": 6, "items": { "type": "string", "pattern": "^[0-9a-f]{64}i(0|[1-9][0-9]{0,9})$" }, "description": "Inscription ids shown first on a profile." },
     "cname": { "type": "string" },
     "nostr": { "type": "string", "description": "64 hex pubkey or npub1…" },
     "lightning": { "type": "string", "description": "user@host or lnurl1…" },
@@ -38,7 +38,7 @@
       "description": "Extra pay-tos. Empty array clears."
     },
     "txt": {
-      "description": "Free-form keys. null clears the map.",
+      "description": "Free-form keys. At most 8 keys, or the record is ignored. null clears the map.",
       "type": ["object", "null"]
     },
     "subdomains": { "type": "string", "description": "Reserved, not ready (spec §7). 64 hex." },
@@ -47,9 +47,9 @@
       "type": "array",
       "maxItems": 4,
       "items": { "type": "string", "pattern": "^[23] [01] (1 [0-9a-f]{64}|2 [0-9a-f]{128})$" },
-      "description": "Optional DANE TLSA associations (spec §7). Empty array clears."
+      "description": "Reserved. Optional DANE TLSA associations (spec §7). Empty array clears."
     },
-    "map": {"type": "object", "minProperties": 1, "maxProperties": 2000, "propertyNames": {"pattern": "^/", "maxLength": 256}, "additionalProperties": {"type": "string", "pattern": "^[0-9a-fA-F]{64}i[0-9]+$"}, "description": "Site map: path to inscription id (spec §7.1). One bad entry voids the map."},
+    "map": {"type": "object", "minProperties": 1, "maxProperties": 2000, "propertyNames": {"pattern": "^/", "maxLength": 256}, "additionalProperties": {"type": "string", "pattern": "^[0-9a-fA-F]{64}i(0|[1-9][0-9]{0,9})$"}, "description": "Site map: path to inscription id (spec §7.1). One bad entry voids the map."},
     "entry": {"type": "string", "description": "The path that answers / when the map has no / of its own."}
   },
   "additionalProperties": true

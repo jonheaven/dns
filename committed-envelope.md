@@ -46,13 +46,14 @@ A committed partial holds less payload than a classic one (the redeem grows by ~
 
 ## 3. Indexer check ("bound")
 
-An inscription is **bound** when its whole body is in one reveal transaction and `vin[0].scriptSig` is push-only, ends `<sig> <redeem>`, and `redeem` parses as §2 with one check per data push before `<sig>`, in reverse order, each matching. Indexers only check the redeem's **shape**: the block was valid, so the script already ran.
+An inscription is **bound** when its whole body is in one reveal transaction and `vin[0].scriptSig` is push-only, ends `<sig> <redeem>`, and `redeem` is **byte for byte** the script that §2 makes from its key and the data pushes before `<sig>`. Build that script and compare. A redeem that says the same with other opcodes is not bound: there is one committed lock for a key and a file, so no two indexers can disagree about it. The script itself does not have to be run again: the block was valid.
 
 Multi-transaction bodies are not bound in v1 of this spec (each partial could be bound, but priority rules only use single-transaction reveals).
 
 ## 4. Wallet guidance
 
-- Use a fresh one-time reveal key per inscription (doginals.lol and Wow already do). Short bodies are pushed as literals, so a reused key would let an observer test guesses against the P2SH hash; a one-time key makes the hash unguessable without the key.
+- **Not for DNS or `at` records:** a config, a primary, or a register that carries records counts only when the key of the address that holds the name signed it (DNS spec §5.8). Use that key.
+- For anything else, use a fresh one-time reveal key per inscription (doginals.lol and Wow already do). Short bodies are pushed as literals, so a reused key would let an observer test guesses against the P2SH hash; a one-time key makes the hash unguessable without the key.
 - For anything ranked by commit position (names, box claims), **wait for one confirmation of the commit before broadcasting the reveal.** Until the reveal is public nobody can learn the content, and once the commit is in a block nobody can get an earlier commit for a copy.
 - Bitwork ([bitwork.md](bitwork.md)) is ground by changing an input `nSequence` of the commit (`bitworkc`) or the reveal (`bitworkr`) and re-signing, never the redeem: the redeem is fixed by the content.
 

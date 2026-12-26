@@ -47,7 +47,8 @@ describe('opens', () => {
 
 describe('site maps', () => {
   it('reads every config vector that is its own site, and refuses the rest', () => {
-    const cases = vectors.vectors.filter((v) => typeof v.site_is_self === 'boolean' && v.id !== 'site-beats-map');
+    // Beside a `site` that was written the map is still a map. That the site wins is for the index (names.test.mjs).
+    const cases = vectors.vectors.filter((v) => typeof v.site_is_self === 'boolean' && !/^site-(beats|cleared|not-valid)/.test(v.id));
     assert.ok(cases.length >= 5);
     for (const v of cases) assert.equal(parseSiteMap(v.body) !== null, v.site_is_self, v.id);
   });

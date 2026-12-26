@@ -54,7 +54,9 @@ You don’t need a protocol of your own for sites. Copy these files. Neither has
 | --- | --- |
 | [`reference/resolve.mjs`](reference/resolve.mjs) | A name and a path in, the thing to show out |
 | [`reference/verify.mjs`](reference/verify.mjs) | Checks files, records and holders from raw transactions |
-| [`vectors/conformance.json`](vectors/conformance.json) | Test cases for your own version |
+| [`reference/names.mjs`](reference/names.mjs) | Reads an inscription exactly as the spec says |
+| [`reference/replay.mjs`](reference/replay.mjs) | A small index: blocks in, names, holders and records out |
+| [`vectors/`](vectors) | Test cases for your own version, also as real transactions |
 
 ```js
 import { openName } from './resolve.mjs';
@@ -79,11 +81,22 @@ Keys the spec doesn’t know are ignored, so your own features can ride in the s
 
 | | |
 | --- | --- |
-| [spec.md](spec.md) | The full rules, now v1.8, with a changelog at the end |
+| [spec.md](spec.md) | The full rules, now v1.9, with a changelog at the end |
 | [committed-envelope.md](committed-envelope.md) | How a name is inscribed so nobody can change it on the way |
 | [bitwork.md](bitwork.md), [rarity.md](rarity.md) | Optional extras: vanity ids, rarity tiers |
 | [examples/](examples), [schemas/](schemas) | Records to copy, and JSON schemas |
 | Where it runs today | [doginals.lol/names](https://doginals.lol/names), the Wow wallet, and the dogex index |
+
+## Try to break it
+
+[`regtest/scenarios.mjs`](regtest/scenarios.mjs) is a list of attacks: a name copied out of the mempool, a file swapped on the way, a name sold and taken back, a signature reused, a coin with two names in it. Each one is played out in real transactions, and the rules have to hold.
+
+```
+node --test                      in memory, a few seconds
+node regtest/run.mjs             the same on two private Dogecoin Core nodes
+```
+
+Found one we did not think of? Open an issue, or better, add a scenario.
 
 Names here are not Nostr names, X handles or leases. A name is an object you hold.
 

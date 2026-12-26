@@ -1,6 +1,6 @@
 # DNS — Dogecoin Names System
 
-**Version:** v1.8 — names that look the same are reported; a mistyped pay-to is ignored; one reading of every JSON body  
+**Version:** v1.9 — every rule that two indexers could read in two ways is written out; from block 6,550,000 records need the lock that fixes them (§5.8)  
 **Ordering:** commit-first (§5.7) — one rule, no activation height  
 **Status:** Live — names on chain since February 2023; registration carrier is normative  
 **Last Updated:** 2026-12-25  
@@ -84,7 +84,7 @@ Bitcoin sats names put the name in an `ord` **witness** inscription. Dogecoin na
 
 ## 5. Envelope format
 
-A registration exists only when the name is the **body of an `ord` inscription**. Content type is `text/plain` or `application/json` (a `;charset=utf-8` parameter is accepted). The lab `dog` marker is for other protocols — DNS MUST use `ord`.
+A registration exists only when the name is the **body of an `ord` inscription**. The content type is `text/plain` or `application/json`: take the part before the first `;`, without white space around it, and compare it without looking at case. With any other content type the inscription is not a DNS body, so a page or a script that starts with `example.com` claims nothing. The lab `dog` marker is for other protocols — DNS MUST use `ord`.
 
 ### 5.0 Carrier (normative) — P2SH commit, then reveal
 
@@ -101,7 +101,7 @@ Reference redeem script for the partial that holds the envelope pushes (`n` = ho
 <33-byte compressed pubkey> OP_CHECKSIGVERIFY OP_DROP×n OP_TRUE
 ```
 
-> **This redeem does not bind the name.** `OP_DROP` discards every push and a legacy signature never covers a scriptSig, so whoever relays or mines the reveal can swap the envelope pushes (same count) and the transaction stays valid. A config's records can be rewritten in flight this way. Wallets SHOULD use the **committed redeem** instead (one `<literal> OP_EQUALVERIFY` or `OP_HASH160 <h> OP_EQUALVERIFY` per push, [committed-envelope.md](committed-envelope.md)). The scriptSig layout is the same, so every indexer that reads this section reads both. Only committed reveals rank by their commit (§5.7); a classic reveal ranks by its reveal.
+> **This redeem does not bind the name.** `OP_DROP` discards every push and a legacy signature never covers a scriptSig, so whoever relays or mines the reveal can swap the envelope pushes (same count) and the transaction stays valid. A config's records can be rewritten in flight this way, and from block 6,550,000 records in such a reveal do not count (§5.8). Wallets MUST use the **committed redeem** for records and SHOULD use it for every name (one `<literal> OP_EQUALVERIFY` or `OP_HASH160 <h> OP_EQUALVERIFY` per push, [committed-envelope.md](committed-envelope.md)). The scriptSig layout is the same, so every indexer that reads this section reads both. Only committed reveals rank by their commit (§5.7); a classic reveal ranks by its reveal.
 
 Reveal `scriptSig`, in order:
 
@@ -131,27 +131,32 @@ Worked plain-text registration of `example.doge` (`text/plain`). These bytes are
 0c 6578616d706c652e646f6765
 ```
 
-That is `ord`, parts `1`, `text/plain`, countdown `0`, body `example.doge`. A name is registered when a Core-accepted reveal’s `vin[0].scriptSig` contains this envelope (or the classic form below) and the body parses as §5.1 or §5.2. It is not registered when the only payload is nulldata.
+That is `ord`, parts `1`, `text/plain`, countdown `0`, body `example.doge`. A name is registered when a Core-accepted reveal’s `vin[0].scriptSig` contains this envelope and the body parses as §5.1 or §5.2. It is not registered when the only payload is nulldata.
 
-Indexers MUST also accept the classic single-chunk form, so older inscriptions still count:
+A body in more pieces has a parts count `N`, the content type, then `N` pairs of a descending countdown and a data push (the countdown starts at `N-1` and ends at `0`). A short name is one piece. Wallets cut pieces of 240 bytes.
 
-```text
-PUSH("ord") PUSH(content-type) PUSH(0x00) PUSH(body)
-```
+**What an indexer looks at (v1.9).** Exactly one place in a transaction can hold a DNS inscription. All of these MUST be true, and nothing else in the transaction is looked at:
 
-Chunks longer than one piece use the same multipart rules: parts count `N`, then `N` pairs of a descending countdown and a data push (countdown starts at `N-1` and ends at `0`). A short name is one chunk.
+1. The transaction is not a coinbase.
+2. `vin[0].scriptSig` is made only of `OP_0`, pushes of 1 to 75 bytes, `OP_PUSHDATA1` and `OP_1`…`OP_16`. With an `OP_PUSHDATA2` or `OP_PUSHDATA4` anywhere in it there is no inscription. The first Doginals indexer measures those pushes wrongly, so no index that follows it has ever listed one, and no wallet needs them.
+3. Its first push is `ord`, and the parts count is at least 1. A number is little-endian and at most 8 bytes.
+4. The countdown runs to `0` in this same script.
+
+A `dog` marker, a witness, another input or a later transaction is not looked at. A pointer or any other tag of modern `ord` changes nothing. It does not matter whether the coin already held an inscription: a wallet that happens to spend an old doginal to pay for a name does not lose the name.
+
+Earlier versions of this document also asked for a form without a parts count (`ord`, content type, `0`, body). No Doginals index reads that as an inscription, so nobody could ever hold or sell one. It is not a name.
 
 **One inscription, one transaction.** Doginals can also spread one large body over a chain of transactions. A DNS inscription MUST NOT: a register, config or primary counts only when its whole body is in the `vin[0].scriptSig` of one reveal. Indexers MUST ignore one that is finished by a later transaction. An indexer can then judge every body from a single transaction, and a replay agrees with a live indexer. About 1,270 bytes of body fit with the committed redeem, which is room for every normal record and a site map of roughly 15 pages. A larger map is a file of its own (§7.1), and that file may span as many transactions as it needs.
 
 Broadcast **commit, then reveal**, to Dogecoin Core (`sendrawtransaction` or a proxy that forwards to Core). Wait until Core returns the commit txid before broadcasting the reveal — the reveal spends the commit. A txid from a public relay that never appears in `getrawtransaction` is not a mint.
 
-The reference inscription output value is 100000 koinu (0.001 DOGE) to a standard address. Any spendable output at or above that hard-dust limit that carries this inscription is the name UTXO. An output under 100000 koinu is not relayed, so it cannot be the name. A studio registrar fee on the reveal is product-only (§13) and MUST NOT be required for validity.
+The reference inscription output value is 100000 koinu (0.001 DOGE) to a standard address. Core does not relay an output below that. When a miner includes one anyway, it is an output like any other. A studio registrar fee on the reveal is product-only (§13) and MUST NOT be required for validity.
 
-A tapscript witness envelope is not the mint path for this spec. If one is confirmed and the body parses, an indexer MAY treat it as an inscription. A website mint MUST still use the P2SH reveal above.
+A tapscript witness envelope is not a DNS inscription. Dogecoin has no witness.
 
 ### 5.1 Plain-text register (normal mint)
 
-Body is UTF-8. Indexers MUST take the first whitespace-delimited token and ignore the rest of the inscription:
+Body is valid UTF-8. Take the white space (Unicode `White_Space`) off both ends. If the first character is `{`, it is §5.2. **Anything else is plain text**, also when it happens to be valid JSON: `1.5` is a name and not a number. Indexers MUST take the first word, up to the next white space, and ignore the rest of the inscription. A byte order mark is not white space, so a body that starts with one is not a name.
 
 ```text
 jon.doge
@@ -181,9 +186,14 @@ The records in a JSON register count only when the owner signed the reveal (§5.
 
 Required: `p` = `"dns"`, `op` = `"register"` or `"reg"`, `name` a valid name. All record fields are optional. Omit `address` unless the minter is setting a pay-to that can differ from the holder.
 
-`rev` is an alias of `address` (pay-to, not owner). `relay` is an alias of `site`. `website` is an alias of `url`. `insc` / `html` are aliases of `site`. A trailing comma directly before `}` or `]` is accepted.
+`rev` is an alias of `address` (pay-to, not owner). `relay` is an alias of `site`. `website` is an alias of `url`. `insc` / `html` are aliases of `site`. A trailing comma before `}` or `]` is accepted (below).
 
-**One reading of every body (v1.8).** Two indexers that read the same bytes MUST store the same records:
+**One reading of every body.** Two indexers that read the same bytes MUST store the same records:
+
+- **One object.** The whole body is one JSON object, with nothing before or after it. Read it as it is. If that fails, take out every comma that has only JSON white space (space, tab, CR, LF) between it and a closing `}` or `]`, and read it once more. Commas inside a text stay.
+- **Limits.** More than 127 levels of objects and lists, or a number too big for a 64-bit float, is not JSON here.
+- **`p` and `op`** are compared without looking at the case of ASCII letters. An `op` that is there and is not text, or is not one this document defines, makes the body nothing.
+- **`p`, `op`, `name`, `bitworkc` and `bitworkr`** are read at the top level only. `name` is read as it is written: a space in front of it makes it not a name.
 
 - **The same key twice.** The last one counts, at every level: `p`, `op`, `name`, a record, a path in `map`. Indexers MUST NOT refuse a body for it. `{"p":"dns","p":"at",…}` is not a DNS body.
 - **A record under two of its names.** Look at the name in the §7 table first, then its aliases in this order: `address`, `rev` · `url`, `website` · `site`, `relay`, `insc`, `html` · `lightning`, `lud16` · `subdomains`, `merkle`. The first one whose value is a string is the one that counts. When its value is not valid, the record is ignored. The next name is not tried.
@@ -206,13 +216,13 @@ Indexers MUST ignore keys they do not know. That is how a tool adds its own data
 
 `op` MAY be `"update"` or `"upd"`. The config inscription is not the name. It does not transfer.
 
-Record fields MAY also sit inside a `config` object. Indexers MUST read that object as the same fields. A top-level key wins when both are present. A body with `p:"dns"`, a valid `name`, and record fields but no `op` is a config, not a second registration.
+Record fields MAY also sit inside a `config` object. Indexers MUST read that object as the same fields. A top-level key wins when both are present. A body with `p:"dns"`, a valid `name` and no `op` is a config when it writes at least one valid record (a clear counts), and nothing when it does not. It is never a registration.
 
 Dogecoin inscriptions split a large body across 520-byte pushes. Indexers MUST concatenate every body push before parsing. A config that does not fit in one push is still one JSON document. Dropping the last short chunk, or keeping only the last chunk, is non-compliant.
 
 A config counts only when the name already exists and the config inscription’s owner is the holder of the name **after every spend in that same transaction has been applied**. A config in the transaction that gives the name away does not stick to the new owner. The new owner may publish their own config in that transaction (their config output and the name output both pay them) or in a later one. The holder MUST also have signed it (§5.8).
 
-**Records belong to a holding, not to the name.** When the register output moves and the address that can spend it changes (a sale, a gift, a move to another address in the same wallet, or a burn), every record resets to empty, including records set by a JSON register (§5.2), and the name counts as never configured. A move that pays the same address keeps them. The reset happens when the spend is applied, so a config in that same transaction that pays the new owner (above) is the new holder’s first config. The old holder’s primary is already dropped (§5.6). This keeps a seller’s `address` record from receiving the buyer’s payments.
+**Records belong to a holding, not to the name.** When the register output moves and the address that can spend it changes (a sale, a gift, a move to another address in the same wallet, or a burn), every record resets to empty, including records set by a JSON register (§5.2), and the name counts as never configured. A move that pays the same address keeps them. A name that is registered and moved in one block starts empty at its new owner too. The reset happens when the spend is applied, so a config in that same transaction that pays the new owner (above) is the new holder’s first config. The old holder’s primary is already dropped (§5.6). This keeps a seller’s `address` record from receiving the buyer’s payments.
 
 Omitted keys do not clear existing values. Set a scalar field to `""` to clear it. Set `addresses` to `[]` to clear extra pay-tos. Set `txt` to `null` to clear the whole TXT map. A TXT value of `""` deletes that one key.
 
@@ -221,6 +231,15 @@ Omitted keys do not clear existing values. Set a scalar field to `""` to clear i
 ### 5.4 Transfer
 
 There is no `op:"transfer"`. Spend the register inscription UTXO to the new owner. Indexers MUST resolve owner from the inscription location, not from a protocol opcode. A transfer to a different owner resets the records (§5.3).
+
+**Where a name is (normative, v1.9).** A name sits on one koinu, and that koinu moves the way ordinals do on any chain: first in, first out.
+
+- A new inscription sits on the **first koinu of the outputs** of its reveal, in the first output with a value above 0.
+- When its coin is spent, add the values of all inputs before that one to its place in the coin. That is its place in the outputs, counted from the first. So a sale with other coins in front needs the **values of those coins**. An indexer MUST look them up. If it cannot, it MUST NOT keep the last owner: that is the seller, and payments to the name would go on reaching them. It answers with no owner until it knows.
+- A place past the last output is in the fee, and goes to the miner **when the block ends**. The coinbase takes the block’s subsidy first, then the fees in the order of the transactions. If the miner claimed less than there was, the name is in no output.
+- Two names can come to sit in one coin. Each keeps its own place.
+- **The owner** is the address of the output: P2PKH or P2SH. In any other output, or in none, the name has **no owner**. It stays taken, nobody can write its records, and clients MUST NOT pay it. If it later moves to an address again, that address is the owner.
+- A P2SH address can hold and sell a name. It cannot write records, because §5.8 asks for the signature of one key.
 
 `op:"renew"` is **not** defined. Ignore it.
 
@@ -250,7 +269,7 @@ SNS `rev` is a pay-to record on a name. It does not choose which of several name
 }
 ```
 
-`name` is required and MUST be a valid `label.namespace`. This inscription is not a registration and does not transfer the name.
+`name` is required and MUST be a valid `label.namespace`, or exactly `""` to clear. When it is missing or is anything else, the body is ignored. This inscription is not a registration and does not transfer the name.
 
 It counts only when all of these are true:
 
@@ -258,7 +277,7 @@ It counts only when all of these are true:
 2. The primary inscription’s owner is the current holder of that name, and that holder signed it (§5.8).
 3. It is the latest such inscription from that holder (higher block, then later in the block). A later valid primary replaces the earlier one.
 
-`{"p":"dns","op":"primary","name":""}` clears the choice. Sending the name away clears it for the previous holder. The new holder does not inherit it. A primary from someone who does not hold the name is ignored, so a wallet cannot wear a name it does not own.
+`{"p":"dns","op":"primary","name":""}` clears the choice. Sending the name away clears it for the previous holder. The new holder does not inherit it, and it does not come back when the name does. A primary from someone who does not hold the name is ignored, so a wallet cannot wear a name it does not own.
 
 One address has at most one primary. A wallet that holds many names wears only the one it set.
 
@@ -277,7 +296,12 @@ This is the one ordering rule for every register, from genesis. Pure reveal orde
 
 **Rule.** A register for a free name wins. For a taken name, it wins (and the existing register becomes a missed claim) only when its key is lower than the existing row's key and the tip has not passed `existing_key_height + W` (the row is still **pending**). Once a row is past that height it is **final**: no later reveal could still out-rank it, because a commit older than `W` blocks no longer gives priority. Final rows are never displaced. A register with no qualifying commit simply carries its reveal key, so reveal order still decides between such registers.
 
-**Bitwork.** A JSON register MAY carry `"bitworkc"` (commit txid) and/or `"bitworkr"` (reveal txid), [bitwork.md](bitwork.md). A claim the txid does not meet voids the register (logged, not a name). Apps MAY show the commit txid's leading zeros as a badge.
+**Pending means it can still be lost (v1.9).** Until a name is final, somebody with an earlier commit can still reveal and take it. That can be the seller: commit the same name twice, reveal the later one, sell it, then reveal the earlier one. The buyer has paid and the name is gone. No rule can stop this without giving up the protection against copied names, and it is over after 30 blocks, about half an hour. So:
+
+- Indexers MUST return `status`, and `final_after_height` with a pending name.
+- Marketplaces and wallets MUST show that a name is pending, and SHOULD NOT let anybody list, buy or pay one until it is final.
+
+**Bitwork.** A JSON register MAY carry `"bitworkc"` (commit txid) and/or `"bitworkr"` (reveal txid), [bitwork.md](bitwork.md). A claim the txid does not meet, or that is not written right, voids the register (logged, not a name). One that is not text is an unknown key and is ignored. Apps MAY show the commit txid's leading zeros as a badge.
 
 **Wallets** SHOULD broadcast the commit, wait for one confirmation, then broadcast the reveal. Before the reveal is public nobody can learn the name; after the commit confirms nobody can get an earlier commit.
 
@@ -309,11 +333,15 @@ A JSON register whose `bitworkc` or `bitworkr` claim the txid does not meet is v
 
 Anyone can inscribe to anyone’s address, so where a config lands proves nothing about who wrote it. A config, a primary, and the records inside a JSON register count only when the **holder’s own key signed the reveal**. All of these MUST hold:
 
-1. `vin[0]` of the reveal has a push-only scriptSig, and its last push (the redeem) starts `<pubkey> OP_CHECKSIGVERIFY`, where the key is 33 or 65 bytes. Both §5.0 locks have this form.
+1. The last push of `vin[0].scriptSig` (the redeem) starts `<pubkey> OP_CHECKSIGVERIFY`, where the key is 33 or 65 bytes. Both §5.0 locks have this form. The push before it (the signature) ends in `0x01`, `SIGHASH_ALL`. Any other kind leaves a part of the transaction open for somebody else to change.
 2. `HASH160(pubkey)` is the address hash the inscription belongs to after the transaction.
 3. The output `vin[0]` spends is exactly `OP_HASH160 <HASH160(redeem)> OP_EQUAL`, and it confirmed at most **W = 30** blocks before the reveal (the §5.7 window).
 
+4. **From block 6,550,000 (v1.9):** the redeem is the committed lock, byte for byte ([committed-envelope.md](committed-envelope.md) §2 and §3).
+
 Rule 3 is what makes rule 1 true: a confirmed spend of that output had to pass the `OP_CHECKSIGVERIFY`.
+
+**Why rule 4.** With the older lock the holder’s signature covers the transaction and not the file in it. Whoever passes the reveal on, a miner included, can put another file of as many pushes in its place: the holder’s own config, with somebody else’s `address`. The result is a valid transaction with the holder’s real signature, and no indexer can see the difference. The committed lock makes Core refuse it. The date gives wallets time to change. Records written with the older lock before that block keep counting, and rule 4 never decides who owns a name.
 
 Paying for the commit is not a signature. A stranger can ask for a payment to a P2SH address that is really the commit of a record. An ordinary input of the holder’s elsewhere in the transaction is not one either: listing signatures can be reused in a transaction the holder never saw.
 
@@ -321,7 +349,7 @@ A write that fails this is ignored. It does not clear or change anything. A plai
 
 An indexer that has only the inscription body, and not its transaction, MUST NOT apply records from it.
 
-**Wallets** MUST lock record inscriptions with the holder’s key, not a one-time key, and reveal within 30 blocks of the commit. They SHOULD use the committed redeem: with the classic one a relayer can still swap the envelope of a reveal the holder signed (§11).
+**Wallets** MUST lock record inscriptions with the holder’s key, not a one-time key, use the committed redeem, and reveal within 30 blocks of the commit. When a body is too big for it, the wallet MUST refuse it and not fall back to the older lock.
 
 ---
 
@@ -336,11 +364,13 @@ Indexers MUST:
 **Label** and **namespace** follow Bitcoin SNS spirit with DNS-like ASCII hygiene:
 
 - **Non-ASCII** is a letter, a number, a combining mark (`M`), or an emoji. ASCII punctuation is not a name character.
-- **Emoji** means Unicode `Extended_Pictographic` (UTS #51 emoji-data, Unicode 18.0, 2026-01-30), plus `Emoji_Modifier` (skin tone) and `Regional_Indicator` (flags). ZWJ (U+200D), variation selectors (U+FE0E, U+FE0F), and the keycap combiner (U+20E3) may join a sequence. A hand-listed block range is not conformant: it drops emoji that live outside those blocks. `⭐` (U+2B50) is a name character. `⭐.doge` is a valid registration.
+- **Emoji** means Unicode `Extended_Pictographic` (UTS #51 emoji-data, Unicode 18.0, 2026-01-30), plus `Emoji_Modifier` (skin tone) and `Regional_Indicator` (flags). Joiners have one place each: ZWJ (U+200D) stands between two emoji (a U+FE0F may stand in front of it); U+FE0E and U+FE0F stand after an emoji, or between a digit and U+20E3, the keycap. A hand-listed block range is not conformant: it drops emoji that live outside those blocks. `⭐` (U+2B50) is a name character. `⭐.doge` is a valid registration.
 - Do **not** substitute the binary property `Emoji=Yes`. That property also marks ASCII `#`, `*`, and digits, which stay outside the name character set.
 - **ASCII** only `[a-z0-9-]` after **fullwidth ASCII fold** (U+FF01..FF5E → ASCII). Letters indexed lowercase. **No underscore** (avoids `self.total_supply`). **No apostrophe** — straight `'`, curly `’` `‘`, or modifier `ʼ`. Hyphen ok mid-label (`doge-labs`), not leading/trailing.
 - No `/ ? # @ :` or path strings like `d.gg/invite`. A leading `@` and no dot is the @ handle protocol, not a label. Indexers MUST keep rejecting it here.
-- Reject whitespace, controls, invisible format/bidi junk, and slash/dot lookalikes (`／` `。` fraction slash, …).
+- Reject whitespace, controls, and every character that draws nothing: Unicode `Default_Ignorable_Code_Point`, apart from the joiners above in their place.
+- Reject the 31 characters that read as a dot or a slash, listed in [`data/dot-slash-lookalikes.txt`](data/dot-slash-lookalikes.txt), and U+FF0E, the fullwidth full stop. U+FF0E is refused, not folded into a dot.
+- **Unicode version.** The character data is Unicode 18.0. Many libraries still have 17.0. They give the same answer for every character that 17.0 knows, and refuse the ones it does not. An indexer SHOULD say which version it runs, and MUST judge the affected names again when it moves to 18.0.
 - Cap each part at **63 Unicode scalars**.
 - Stored form is folded + lowercased so `Ｊｏｎ.doge` and `jon.doge` are one name.
 - **One script per part, with the East Asian sets.** Take every letter and every non-ASCII number in the part (ASCII `a-z` is Latin) and look up its Unicode 18.0 Script_Extensions. Digits, hyphen, combining marks, and emoji are ignored. The part is accepted when all of them fit one script, or Latin + Han + Hiragana + Katakana, or Latin + Han + Bopomofo, or Latin + Han + Hangul. This is the UTS #39 “Highly Restrictive” profile and it is the same rule as the @ spec §6 item 7. `犬かぼす.doge`, `東京tower.doge`, `ラーメン.doge`, and `김치.doge` are names. A part that mixes Latin `j` with Cyrillic `о` is rejected. This is the homoglyph control. Do not fold Cyrillic or Greek onto ASCII — that would let a lookalike squat the Latin name.
@@ -379,6 +409,8 @@ Indexers MAY expose `GET /api/dns/list?prefix=such` (match on the left label) so
 
 ## 7. Records
 
+Values are text unless the table says otherwise. White space is taken off both ends first. `""` clears. A length counts **characters** (Unicode scalars), not bytes, so an emoji is not four letters. A value that is not valid is ignored: it is not repaired, and it does not clear what was there. An **inscription id** is 64 hex characters, `i`, and a number of at most 10 digits with no leading zeros; it is stored in lowercase. A **link** has no white space and no control characters, and something other than `/` after its `//`.
+
 | Field | Meaning | Validation |
 | --- | --- | --- |
 | `address` | Pay-to. SNS calls this `rev`. Not the owner, and not the name the address displays. Resets when the name changes owner (§5.3). | A Dogecoin address with a correct checksum (below) |
@@ -387,14 +419,14 @@ Indexers MAY expose `GET /api/dns/list?prefix=such` (match on the left label) so
 | `avatar` | Image inscription or URL | Inscription id or `https://` URL, max 128 chars |
 | `content` | Bio / text | UTF-8, max 280 chars |
 | `banner` | Profile background image | Inscription id or `https://` URL, max 128 chars. Same rules as `avatar` |
-| `featured` | Pieces the holder shows first on a profile | Array of up to 6 inscription ids. Order is display order. `[]` clears. An id the address no longer holds is still a valid record; clients SHOULD skip it when drawing |
-| `cname` | Alias: the name whose site this one shows when it has none of its own (§7.3) | Valid name, another one than this |
-| `nostr` | Nostr pubkey | 64 hex characters, or `npub1…` |
-| `lightning` | Lightning address | `user@host`, or `lnurl1…`. Alias `lud16` |
-| `addresses` | Extra pay-tos | Array of up to 8 Dogecoin addresses, each checked like `address`. `address` stays the primary. An entry that is not valid is left out. When none is valid the record is ignored. `[]` clears |
-| `txt` | Free-form notes | Object, up to 8 keys per inscription. Key is `[a-z0-9-]{1,32}`. Value max 280 UTF-8 chars. Later configs overlay per key. `null` clears the map |
+| `featured` | Pieces the holder shows first on a profile | Array. The first 6 different valid inscription ids count, in display order. None valid: ignored. `[]` clears. An id the address no longer holds is still a valid record; clients SHOULD skip it when drawing |
+| `cname` | Alias: the name whose site this one shows when it has none of its own (§7.3) | Valid name, stored as §6 says. This same name is ignored |
+| `nostr` | Nostr pubkey | 64 hex characters, or `npub1…` of 63 characters whose bech32 checksum matches. Stored in lowercase |
+| `lightning` | Lightning address | `user@host`: the user is 1 to 64 of `a-z0-9._+-`, the host at most 128 with a dot in it. Or `lnurl1…` whose bech32 checksum matches, up to 1024 characters. Stored in lowercase. Alias `lud16` |
+| `addresses` | Extra pay-tos | Array. The first 8 different valid addresses count, each checked like `address`. `address` stays the primary. When none is valid the record is ignored. `[]` clears |
+| `txt` | Free-form notes | Object of at most 8 keys. With more than 8 the whole record is ignored, because which 8 come first depends on the reader. Key is `[a-z0-9-]{1,32}`, exactly. Value max 280 characters. Later configs overlay per key. `null` clears the map |
 | `subdomains` | **Reserved, not ready.** Off-chain child commitment | 64 hex characters (32-byte Merkle root). Alias `merkle`. Not a registration, and nothing may be resolved from it yet |
-| `tlsa` | Optional DANE certificate pins | Array of up to 4 strings `"<usage> <selector> <matching> <hex>"`: usage `2` or `3`, selector `0` or `1`, matching `1` (64 hex) or `2` (128 hex), lowercase. `[]` clears |
+| `tlsa` | **Reserved.** Optional DANE certificate pins | Array of up to 4 strings `"<usage> <selector> <matching> <hex>"`: usage `2` or `3`, selector `0` or `1`, matching `1` (64 hex) or `2` (128 hex), lowercase. `[]` clears |
 
 Every record is the current holder’s. All of them reset to empty when the name changes owner (§5.3). After a sale, a wallet that resolves `jon.doge` pays the owner address until the buyer writes a config. It never pays the seller’s old `address`.
 
@@ -420,7 +452,7 @@ A site map is a JSON inscription with a `map` object: which inscription answers 
 ```
 
 - `map` has 1 to 2,000 entries. Every key starts with `/`, is at most 256 UTF-8 bytes, and has no whitespace, control character, `?`, `#`, `\`, or `.` / `..` segment. Every value is an inscription id. One bad entry voids the whole map.
-- A config or JSON register with a valid `map` and no `site` key sets the `site` record to **its own inscription id**. If `site` is present, `site` wins, and `"site":""` clears.
+- A config or JSON register with a valid `map` and no `site` key sets the `site` record to **its own inscription id**. If `site`, or one of its other names, is there as text, it decides, also when it is not valid, and `"site":""` clears.
 - `site` MAY also point at a JSON inscription with a valid `map`, such as `{"map":{…}}`. A large map is inscribed as a file of its own and `site` points at it.
 - A reader takes the map from a DNS body exactly as an indexer does: the trailing commas of §5.2 are fine, and a `map` inside the `config` object of §5.3 counts when there is none at the top level.
 - When `site` names an inscription with no valid map, that inscription is the site, as before.
@@ -607,7 +639,10 @@ Wallet: Wow Local Browser Wallet. Sign with `signInscriptionTxs` (P2SH commit �
 
 - FCFS is economic (fee + squat). There is no UDRP.
 - Mempool copying: a classic reveal can be copied and out-raced. Use a committed reveal and wait for the commit to confirm (§5.7).
-- In-flight rewriting: the classic redeem (§5.0) lets a relayer swap envelope pushes. The committed redeem prevents it.
+- In-flight rewriting: the classic redeem (§5.0) lets a relayer swap envelope pushes. The committed redeem prevents it, and from block 6,550,000 records need it (§5.8).
+- A name can be sold and then taken back while it is pending (§5.7). Wait until it is final.
+- An index that does not know the values of a sale’s inputs would keep the seller as owner (§5.4). No answer is better than that one.
+- One signature that covers less than the whole transaction does not write records (§5.8).
 - Stolen keys transfer the name. Same as any Doginal.
 - Anyone can inscribe to the holder. Only the holder’s signature writes records (§5.8). Without that rule a gift could replace a name’s `address` and take its payments.
 - A sale resets the records (§5.3). A seller cannot leave an `address` record behind to catch the buyer’s payments.
@@ -679,6 +714,8 @@ Works on unminted names. Not an on-chain field. See [`rarity.md`](rarity.md)
 - Empirical `#rank / supply` sort among taken names (dogex publishes remaining ASCII supply per namespace and length; it does not order one name ahead of another)
 
 ## 16. Changelog
+
+- **v1.9 (2026-12-25).** We tried to break every rule, and closed what we found. No name changes hands by a new rule. An index that did not follow an older one can still give another answer after its replay. (1) §5.8: from block **6,550,000** records need the committed lock, and the signature must be `SIGHASH_ALL`. With the older lock anybody who passes a config on can change the pay-to in it. (2) §5.4: how a name moves, written out: coin values, fees, shared coins, outputs without an address. An indexer that does not know where a name went answers with no owner, not with the seller. (3) §5.7: a pending name can still be lost after it is sold, so markets wait until it is final. (4) §5.0: exactly one place in a transaction can hold a name. The form without a parts count, which no index reads, is gone. (5) §5.1, §5.2, §7: one reading of every body, down to commas, white space, characters and lengths. `1.5` is a name. (6) §6: the characters that read as a dot or a slash are a published list. `tlsa` is marked reserved. New: `vectors/chain.json`, 20 attacks as real transactions with the names that must come out; 67 more bodies; `reference/names.mjs` and `reference/replay.mjs`, a small index written from this text alone; `regtest/`, the same attacks on two Dogecoin Core nodes. Indexers MUST replay names once.
 
 - **v1.8 (2026-12-25).** Four gaps closed. No name and no owner changes. (1) §6.1: names that look exactly the same are **twins**. Indexers report them, wallets and mint pages warn, and nobody loses a name. (2) §7: `address` and `addresses` need a correct checksum and a Dogecoin mainnet version byte; a mistyped one is ignored. The example address in this document was itself mistyped, and is fixed. Indexers MUST check stored addresses again. (3) §5.2: the last of two equal keys counts, and aliases have an order. Every indexer we know of already did this; now it is written down. (4) §7: `subdomains` is marked reserved. Nothing may be resolved from it until the proof is defined. New vectors: `look_keys`, and `sets` on the bodies that test records.
 - **2026-12-25, no rule change.** §1 and §2 say how old the names are. The status said “launch draft” for names that have been on chain since February 2023. §7 says out loud that a `url` with no `http://` or `https://` is ignored, with a test case. §5.1 says why plain text is the normal mint. §11 now matches §7.3: no automatic redirect. The §5.2 example no longer names itself as its alias.
