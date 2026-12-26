@@ -37,10 +37,11 @@ describe('opens', () => {
   for (const v of vectors.opens) {
     it(v.id, async () => {
       const got = await openName(v.open, '/', { records: async (n) => v.names[n] ?? null, content: async () => null });
-      const { kind, from, value } = v.expect;
+      const { kind, from, value, website = null } = v.expect;
       assert.equal(got.kind, kind);
       if (from) assert.equal(got.from, from);
       if (value) assert.equal(got.url ?? got.id, value);
+      if (kind === 'page') assert.equal(got.website, website);
     });
   }
 });

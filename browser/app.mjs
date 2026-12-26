@@ -409,7 +409,7 @@ export async function proveName(name, record, reader) {
   } catch (e) {
     lines.push({ ok: null, text: `The holder could not be checked. ${e.message}` });
   }
-  const shown = records.url || records.site;
+  const shown = records.site || records.url;
   if (!shown) return lines;
   if (!config) return [...lines, { ok: null, text: 'The index did not say which record sets the site.' }];
   try {
@@ -419,11 +419,19 @@ export async function proveName(name, record, reader) {
     if (!signed.signed || !body) {
       return [...lines, { ok: false, text: 'The holder’s key did not sign this record.' }];
     }
-    const setsIt = records.url ? recordText(body, 'url', 'website') !== undefined : siteIn(body, config) === records.site;
-    if (!setsIt) lines.push({ ok: null, text: 'The holder signed the newest record, but an older one set the site.' });
+    const site = siteIn(body, config);
+    const url = recordText(body, 'url', 'website')?.trim();
+    // What the newest record says is what counts. An index that names this record and tells something else is wrong.
+    const wrong = (said, told, valid) => said !== undefined && (said === '' || valid.test(said)) && said !== (told ?? '');
+    if (wrong(site, records.site?.toLowerCase(), /^[0-9a-f]{64}i(0|[1-9]\d{0,9})$/) || (url === undefined || new TextEncoder().encode(url).length <= 512) && wrong(url, records.url, /^https?:\/\/[^/\s]\S*$/i)) {
+      return [...lines, { ok: false, text: 'The index says something else than the record the holder signed.' }];
+    }
+    if (records.site ? site !== records.site.toLowerCase() : url !== records.url) lines.push({ ok: null, text: 'The holder signed the newest record, but an older one set the site.' });
     else if (signed.bound) lines.push({ ok: true, text: 'The holder’s key signed the record that sets this site, every byte of it.' });
     else if (record.configHeight >= LOCK_FROM) lines.push({ ok: false, text: 'The record that sets this site has the older lock. From block 6,550,000 such a record does not count.' });
     else lines.push({ ok: true, text: 'The holder’s key signed the record that sets this site. It uses the older lock, which counts only before block 6,550,000, so its wording rests on that transaction being in an earlier block.' });
+    // Beside a site, the link to an ordinary website is only an offer, so an older record that set it is no warning.
+    if (records.site && records.url && url === records.url) lines.push({ ok: true, link: true, text: 'The same record sets the link to its ordinary website.' });
   } catch (e) {
     lines.push({ ok: null, text: `The record could not be checked. ${e.message}` });
   }

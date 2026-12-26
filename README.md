@@ -57,6 +57,7 @@ If one of those is false, it stops and says so.
 
 - Drop a folder on it to see your site the way visitors will, before you inscribe anything.
 - Paths work the way they do on a server: modules, `import()`, `import.meta.url`, stylesheets, `srcset`, `fetch`, `XMLHttpRequest`, `new Audio`, `new Worker`, search forms, and whatever a script writes into the page. `localStorage` works too. What a site saves stays on the visitor’s device, apart from every other site, and a new holder of the name starts empty.
+- A name can have a site on the chain and an ordinary website. The site opens, and a button in the bar offers the website, which always opens apart from it.
 - `<a href="doge://wizard.dog/about">` opens another name. `/content/<inscription id>` loads an inscription, checked like every other file. `/r/blockheight` and its family work, and the padlock then says that part is the index’s word.
 - `window.dogeSite` has `name`, `path` and `query`. Use it, or a `#` router: `location.pathname` is not your path in here.
 - “Problems on this page” in the menu lists errors and files that did not load.
@@ -119,7 +120,7 @@ Keys the spec doesn’t know are ignored, so your own features can ride in the s
 
 | | |
 | --- | --- |
-| [spec.md](spec.md) | The full rules, now v1.9, with a changelog at the end |
+| [spec.md](spec.md) | The full rules, now v1.10, with a changelog at the end |
 | [committed-envelope.md](committed-envelope.md) | How a name is inscribed so nobody can change it on the way |
 | [bitwork.md](bitwork.md), [rarity.md](rarity.md) | Optional extras: vanity ids, rarity tiers |
 | [examples/](examples), [schemas/](schemas) | Records to copy, and JSON schemas |

@@ -8,6 +8,7 @@ import { NEWS, addressText, boxed, fits, followLink, goodAddon, localSite, makeR
 import { qrCode } from './qr.mjs';
 import { lookKey, readInscription, readTx } from '../reference/verify.mjs';
 import { pack } from './build.mjs';
+import { commitTo, keyOf, pay, reveal } from '../regtest/build.mjs';
 
 const { record, txs } = JSON.parse(readFileSync(new URL('./fixtures/wizard.dog.json', import.meta.url), 'utf8'));
 const SOURCES = { index: ['https://one.example/name/{name}'], tx: ['https://bad.example/{txid}', 'https://tx.example/{txid}'], next: ['https://next.example/{txid}'], content: ['https://files.example/{id}'] };
@@ -59,6 +60,17 @@ function world({ index = {}, tx = {}, content } = {}) {
     return content ? new Response(content, { headers: { 'content-type': 'image/png' } }) : new Response('', { status: 502 });
   };
 }
+/** A record that a test key really signed, for a name that key holds. */
+function signedLink(url, site) {
+  const key = keyOf(7);
+  const made = commitTo(JSON.stringify({ p: 'dns', op: 'config', name: 'wizard.dog', url, site }), key);
+  const commit = pay([{ txid: '22'.repeat(32), vout: 0, key }], [{ value: 200_000n, script: made.script }]);
+  const set = reveal(made, { txid: commit.txid, vout: 0 }, [{ value: 100_000n, script: key.script }]);
+  return {
+    tx: { [commit.txid]: commit.hex, [set.txid]: set.hex },
+    say: { owner: key.address, satpoint: `${set.txid}:0:0`, config_inscription_id: `${set.txid}i0`, records: { url, site } },
+  };
+}
 const open = (typed, w, sources = SOURCES, choose = 0) => openAddress(parseAddress(typed), makeReader(sources, w), choose);
 const verdicts = (r) => r.proofs.flatMap((p) => p.lines.map((l) => l.ok));
 
@@ -105,9 +117,26 @@ describe('the Doge browser', () => {
     assert.equal(parseAddress('\u00d0OGE.Doge/About').name, '\u00d0oge.doge');
   });
 
-  it('does not call a site proved when the signed record names another one', async () => {
+  it('stops when the index tells another site or link than the signed record', async () => {
     const got = await open('wizard.dog', world({ content: picture, index: { 'one.example': { records: { site: record.inscription_id } } } }));
-    assert.deepEqual(verdicts(got), [true, true, null]);
+    assert.deepEqual(verdicts(got), [true, true, false]);
+    const link = signedLink('https://example.com/shop');
+    const told = async (url) => (await open('wizard.dog', world({ content: picture, tx: link.tx, index: { 'one.example': { ...link.say, records: { url } } } })));
+    assert.deepEqual([(await told('https://example.com/shop')).wrong, (await told('https://example.com/shop')).kind], [false, 'link']);
+    assert.equal((await told('https://evil.example/')).wrong, true);
+  });
+
+  it('opens the site of a name that also has a website, and offers the website', async () => {
+    const both = signedLink('https://example.com/shop', record.records.site);
+    const got = await open('wizard.dog', world({ content: picture, tx: both.tx, index: { 'one.example': both.say } }));
+    assert.deepEqual([got.kind, got.id, got.website, got.wrong], ['page', record.records.site, 'https://example.com/shop', false]);
+    assert.ok(got.proofs[0].lines.some((l) => l.link && l.ok));
+    const evil = await open('wizard.dog', world({ content: picture, tx: both.tx, index: { 'one.example': { ...both.say, records: { ...both.say.records, url: 'https://evil.example/' } } } }));
+    assert.equal(evil.wrong, true);
+    // An older record set the link: the site is still proved, and the link is only what the index says.
+    const old = await open('wizard.dog', world({ content: picture, index: { 'one.example': { records: { ...record.records, url: 'https://example.com/' } } } }));
+    assert.deepEqual([old.kind, old.website, old.wrong, old.proofs[0].lines.some((l) => l.link)], ['page', 'https://example.com/', false, false]);
+    assert.deepEqual(verdicts(old), [true, true, true]);
   });
 
   it('asks the visitor when two indexes disagree', async () => {

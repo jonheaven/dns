@@ -1,6 +1,6 @@
 # DNS — Dogecoin Names System
 
-**Version:** v1.9 — every rule that two indexers could read in two ways is written out; from block 6,550,000 records need the lock that fixes them (§5.8)  
+**Version:** v1.10 — a name opens its on-chain site first and its ordinary website second (§7.3); from block 6,550,000 records need the lock that fixes them (§5.8)  
 **Ordering:** commit-first (§5.7) — one rule, no activation height  
 **Status:** Live — names on chain since February 2023; registration carrier is normative  
 **Last Updated:** 2026-12-25  
@@ -59,7 +59,7 @@ Bitcoin sats names put the name in an `ord` **witness** inscription. Dogecoin na
 - **Owner:** P2PKH/P2SH address currently holding the register inscription UTXO.
 - **Config:** a later inscription from the current holder. It updates records. It is not the name.
 - **Site:** an HTTPS URL (`url`) and/or an inscription id of `text/html` content (`site`).
-- **Gateway:** an HTTPS path on a Doginals host (`/n/jon.doge`) that opens `url` or the `site` inscription. Not ICANN DNS.
+- **Gateway:** an HTTPS path on a Doginals host (`/n/jon.doge`) that opens the `site` inscription, else shows where `url` goes. Not ICANN DNS.
 
 ---
 
@@ -432,7 +432,7 @@ Every record is the current holder’s. All of them reset to empty when the name
 
 **A valid address (v1.8).** After taking off spaces around it, the value decodes as Base58Check to 21 bytes: version `0x1e` (starts with `D`) or `0x16` (starts with `9` or `A`), then the 20-byte hash. The four checksum bytes MUST match. Anything else, such as one wrong letter, a Bitcoin address or a testnet address, is ignored like any other invalid value. It does not clear or replace the `address` that was there. Before v1.8 only the length was checked, so a typo became a pay-to that nobody could spend from. An indexer that stored records under that rule MUST check them again. Wallets MUST check the checksum themselves before paying, whatever the index says.
 
-`url` is the PepeNet-style “point your name at a website.” `site` is “put a site on chain” (HTML Doginal). A name MAY have both; the gateway opens `url` first (§7.3) and still exposes `site` as an on-chain copy.
+`url` is the PepeNet-style “point your name at a website.” `site` is “put a site on chain” (HTML Doginal). A name MAY have both. Then `site` opens, and the client offers `url` beside it (§7.3).
 
 ### 7.1 Sites with more than one page
 
@@ -546,14 +546,18 @@ The other rules are the ones every config follows: the holder’s key signs the 
 
 Every browser, gateway and wallet that opens a name does this, in order, so the same name opens the same thing everywhere:
 
-1. **Its own `url`.** Show the visitor where it goes. They continue; the client does not jump blind.
-2. **Its own `site`.** The site map’s answer for the path (§7.1), or the one inscription.
-3. **Its alias.** When it has neither, and `cname` is another registered name of the same kind, use that name’s `url`, else its `site`.
+1. **Its own `site`.** The site map’s answer for the path (§7.1), or the one inscription.
+2. **Its own `url`.** Show the visitor where it goes. They continue; the client does not jump blind.
+3. **Its alias.** When it has neither, and `cname` is another registered name of the same kind, use that name’s `site`, else its `url`.
 4. **Its own records.** Otherwise draw a page from them, or say the name has no site.
+
+**Why the site comes first (v1.10).** What is on chain can be checked by anybody and stays the way the holder signed it. An ordinary website can change, go away, or watch who visits. A name should not send people there when it has a site of its own. Until v1.9 `url` came first. A holder who wants visitors to go to the website clears `site` with `""`.
+
+**When a name has both,** the site opens and the client SHOULD offer the `url` of the same name next to it, saying that it is an ordinary website. When `site` came from an alias, that is the alias’s `url`. A path the site does not have is a page that is not found; it does not fall back to `url`.
 
 **Why an alias.** It lets somebody else run your site without holding your name. A valuable name can stay in cold storage. Its holder signs once: `{"p":"dns","op":"config","name":"jon.doge","cname":"jonsite.doge"}`. From then on they update `jonsite.doge` from an everyday wallet. Whoever takes over that wallet can change the site, and cannot touch `jon.doge` or its payments.
 
-**An alias lends its `url` or `site` and nothing else.**
+**An alias lends its `site` and `url` and nothing else.**
 
 - **One step.** The alias’s own `cname` is never followed, so names cannot loop.
 - **No payments.** A wallet MUST NOT follow `cname` to find where to pay. `jon.doge` pays its own `address`, else its holder.
@@ -564,6 +568,7 @@ Every browser, gateway and wallet that opens a name does this, in order, so the 
 
 - Show the name on screen in a place the page cannot draw over. When the site came from an alias, show both names: its content is the other holder’s.
 - Run inscribed pages in a sandbox with no access to the client’s own origin, storage or wallet (§11).
+- Never load a `url` inside that sandbox, or under a mark that says a page was checked against the chain. It is another website: open it as one, apart from the inscribed pages.
 - Where a holder sets an alias, say that whoever holds the other name decides what visitors see, also after that name is sold.
 
 [`reference/resolve.mjs`](reference/resolve.mjs) is these steps in one file with no dependencies, in the public domain. It works with any index. `vectors/conformance.json` has them as `opens`.
@@ -714,6 +719,8 @@ Works on unminted names. Not an on-chain field. See [`rarity.md`](rarity.md)
 - Empirical `#rank / supply` sort among taken names (dogex publishes remaining ASCII supply per namespace and length; it does not order one name ahead of another)
 
 ## 16. Changelog
+
+- **v1.10 (2026-12-25).** §7.3: a name with both opens its on-chain `site` first, and the client offers its `url` beside it. Before, `url` opened first. The same order holds for an alias. A client opens a `url` apart from inscribed pages, never in their sandbox. Nothing changes for indexers: the same bodies are valid, and names, owners and stored records are the same. Names with only one of the two open as before.
 
 - **v1.9 (2026-12-25).** We tried to break every rule, and closed what we found. No name changes hands by a new rule. An index that did not follow an older one can still give another answer after its replay. (1) §5.8: from block **6,550,000** records need the committed lock, and the signature must be `SIGHASH_ALL`. With the older lock anybody who passes a config on can change the pay-to in it. (2) §5.4: how a name moves, written out: coin values, fees, shared coins, outputs without an address. An indexer that does not know where a name went answers with no owner, not with the seller. (3) §5.7: a pending name can still be lost after it is sold, so markets wait until it is final. (4) §5.0: exactly one place in a transaction can hold a name. The form without a parts count, which no index reads, is gone. (5) §5.1, §5.2, §7: one reading of every body, down to commas, white space, characters and lengths. `1.5` is a name. (6) §6: the characters that read as a dot or a slash are a published list. `tlsa` is marked reserved. New: `vectors/chain.json`, 20 attacks as real transactions with the names that must come out; 67 more bodies; `reference/names.mjs` and `reference/replay.mjs`, a small index written from this text alone; `regtest/`, the same attacks on two Dogecoin Core nodes. Indexers MUST replay names once.
 

@@ -92,6 +92,7 @@ select{width:auto}
 <div id="field">
 <button type="button" class="tool" id="shield" aria-label="What was checked"></button>
 <input id="address" aria-label="Doge name" placeholder="Type a Doge name, like wizard.dog" autocomplete="off" autocapitalize="none" spellcheck="false" enterkeyhint="go" role="combobox" aria-expanded="false" aria-controls="hints">
+<button type="button" class="tool" id="web" data-icon="out" hidden aria-label="It also has an ordinary website" title="It also has an ordinary website"></button>
 <button type="button" class="tool" id="star" data-icon="star" aria-label="Add to favorites"></button>
 </div>
 <button type="button" class="tool" id="new" data-icon="plus" aria-label="New tab"></button>
@@ -130,14 +131,14 @@ async function openName(rawName, path, { records, content }) {
    ({ url, site } = theirs);
   }
  }
- if (url && /^https?:\/\//i.test(url)) return { kind: 'link', name, from, url };
- if (!site) return { kind: 'profile', name, records: own };
+ const website = url && /^https?:\/\//i.test(url) ? url : null;
+ if (!site) return website ? { kind: 'link', name, from, url } : { kind: 'profile', name, records: own };
  const text = await content(site);
  const map = typeof text === 'string' ? parseSiteMap(text) : null;
- if (!map) return { kind: 'page', name, from, id: site };
+ if (!map) return { kind: 'page', name, from, id: site, website };
  const id = await findFile(map, path || '/', content);
- if (id) return { kind: 'page', name, from, id };
- return { kind: 'not-found', name, from, path, id: await findFile(map, '/404', content) };
+ if (id) return { kind: 'page', name, from, id, website };
+ return { kind: 'not-found', name, from, path, id: await findFile(map, '/404', content), website };
 }
 function aliasOf(name, cname) {
  const other = lower(String(cname ?? '').trim());
@@ -860,7 +861,7 @@ async function proveName(name, record, reader) {
  } catch (e) {
   lines.push({ ok: null, text: `The holder could not be checked. ${e.message}` });
  }
- const shown = records.url || records.site;
+ const shown = records.site || records.url;
  if (!shown) return lines;
  if (!config) return [...lines, { ok: null, text: 'The index did not say which record sets the site.' }];
  try {
@@ -870,11 +871,17 @@ async function proveName(name, record, reader) {
   if (!signed.signed || !body) {
    return [...lines, { ok: false, text: 'The holder’s key did not sign this record.' }];
   }
-  const setsIt = records.url ? recordText(body, 'url', 'website') !== undefined : siteIn(body, config) === records.site;
-  if (!setsIt) lines.push({ ok: null, text: 'The holder signed the newest record, but an older one set the site.' });
+  const site = siteIn(body, config);
+  const url = recordText(body, 'url', 'website')?.trim();
+  const wrong = (said, told, valid) => said !== undefined && (said === '' || valid.test(said)) && said !== (told ?? '');
+  if (wrong(site, records.site?.toLowerCase(), /^[0-9a-f]{64}i(0|[1-9]\d{0,9})$/) || (url === undefined || new TextEncoder().encode(url).length <= 512) && wrong(url, records.url, /^https?:\/\/[^/\s]\S*$/i)) {
+   return [...lines, { ok: false, text: 'The index says something else than the record the holder signed.' }];
+  }
+  if (records.site ? site !== records.site.toLowerCase() : url !== records.url) lines.push({ ok: null, text: 'The holder signed the newest record, but an older one set the site.' });
   else if (signed.bound) lines.push({ ok: true, text: 'The holder’s key signed the record that sets this site, every byte of it.' });
   else if (record.configHeight >= LOCK_FROM) lines.push({ ok: false, text: 'The record that sets this site has the older lock. From block 6,550,000 such a record does not count.' });
   else lines.push({ ok: true, text: 'The holder’s key signed the record that sets this site. It uses the older lock, which counts only before block 6,550,000, so its wording rests on that transaction being in an earlier block.' });
+  if (records.site && records.url && url === records.url) lines.push({ ok: true, link: true, text: 'The same record sets the link to its ordinary website.' });
  } catch (e) {
   lines.push({ ok: null, text: `The record could not be checked. ${e.message}` });
  }
@@ -1626,6 +1633,7 @@ const $ = (id) => document.getElementById(id);
 const SELF = `<!doctype html>\n${document.documentElement.outerHTML}`;
 const PUBLIC = 'https://doginals.lol/browser';
 const ICONS = {
+ out: 'M14 4h6v6M20 4l-9 9M18 14v6H4V6h6',
  back: 'M15 5l-7 7 7 7', forward: 'M9 5l7 7-7 7', reload: 'M20 11a8 8 0 1 0-2.3 6.3M20 5v6h-6', stop: 'M6 6l12 12M18 6L6 18', plus: 'M12 5v14M5 12h14',
  star: 'M12 3.6l2.6 5.3 5.8.8-4.2 4.1 1 5.8-5.2-2.7-5.2 2.7 1-5.8L3.6 9.7l5.8-.8z', more: 'M12 5.5v.01M12 12v.01M12 18.5v.01',
  lock: 'M6 11h12v9H6zM8.5 11V8a3.5 3.5 0 0 1 7 0v3', warn: 'M12 4l9 16H3zM12 10v4M12 17v.01', globe: 'M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18M3 12h18M12 3c3 3 3 15 0 18M12 3c-3 3-3 15 0 18',
@@ -1868,6 +1876,7 @@ function drawBar() {
  $('shield').setAttribute('aria-label', `${words}. Show how.`);
  const loved = favorites.some((f) => f.to === to);
  $('star').hidden = !to;
+ $('web').hidden = !active.result?.website;
  $('star').classList.toggle('on', loved);
  $('star').setAttribute('aria-label', loved ? 'Remove from favorites' : 'Add to favorites');
  const bar = $('load');
@@ -2480,6 +2489,16 @@ const item = (sign, text, run, key) => button('.item', () => {
 }, icon(sign), text, key && el('kbd', key));
 const shareLink = () => `${/^https?:$/.test(location.protocol) ? location.href.split('#')[0] : PUBLIC}#${hashOf(active)}`;
 const SHEETS = {
+ web() {
+  const { website, from, proofs } = active.result;
+  const signed = proofs.some((p) => p.name === from && p.lines.some((l) => l.link && l.ok));
+  return [
+   el('h2', `${from} also has an ordinary website`),
+   el('p', 'You are on its site from the chain. The other one is not on the chain, so nothing on it can be checked here, and it can change at any time.'),
+   el('p', signed ? 'The holder of the name signed this link.' : 'This link is what the index says. It is not in the newest record, so it was not checked.'),
+   el('p', outside(website, `Continue to ${website}`)),
+  ];
+ },
  shield() {
   const { result, here } = active;
   const r = result?.record;
@@ -2526,6 +2545,7 @@ const SHEETS = {
    active.frame && el('div.zoom', el('span', 'Zoom'), minus, out, plus),
    item('full', 'Full screen', fullScreen),
    active.pages?.length > 1 && item('pages', `Pages of this site (${active.pages.length})`, () => openSheet('pages')),
+   active.result?.website && item('out', 'Its ordinary website', () => openSheet('web')),
    active.result?.record && item('clock', 'Earlier versions', () => openSheet('past')),
    ...(kindNow() ? addons.filter((a) => fits(a, kindNow().type)).map((a) => item('box', `Open with ${a.title}`, () => go(active, { to: openWith(a, kindNow().id) }))) : []),
    here.to && item('share', 'Share', () => openSheet('share')),
@@ -2780,6 +2800,7 @@ $('reload').onclick = () => {
 };
 $('new').onclick = () => newTab();
 $('star').onclick = toggleStar;
+$('web').onclick = () => openSheet('web');
 $('show').onclick = smallScreen;
 for (const [id, kind] of [['shield', 'shield'], ['more', 'menu'], ['count', 'tabs']]) $(id).onclick = () => (isShown(kind) ? closeSheet() : openSheet(kind));
 $('back-drop').onclick = closeSheet;

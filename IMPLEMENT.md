@@ -91,7 +91,7 @@ The Dogecoin address that holds the **register** inscription is the owner. JSON 
 
 ## If you open names
 
-A browser, gateway or arcade follows spec §7.3: the name’s own `url`, then its own `site`, then one step through `cname`, then a page drawn from its records. [reference/resolve.mjs](reference/resolve.mjs) does it with any index; copy it. Never take a pay-to from an alias, show both names when a site came from one, and sandbox every inscribed page.
+A browser, gateway or arcade follows spec §7.3: the name’s own `site`, then its own `url`, then one step through `cname`, then a page drawn from its records. [reference/resolve.mjs](reference/resolve.mjs) does it with any index; copy it. Never take a pay-to from an alias, show both names when a site came from one, and sandbox every inscribed page.
 
 To check what an index tells you, use [reference/verify.mjs](reference/verify.mjs) with raw transactions from any explorer. [browser/](browser) shows both files at work, with words you can reuse for what is proved and what is not.
 

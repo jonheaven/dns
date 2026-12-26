@@ -28,10 +28,11 @@ const isObject = (v) => Boolean(v) && typeof v === 'object' && !Array.isArray(v)
  * @returns one of
  *   { kind: 'unregistered', name }                 nobody holds the name
  *   { kind: 'link', name, from, url }              show where it goes, then let the visitor continue
- *   { kind: 'page', name, from, id }               show this inscription, sandboxed
- *   { kind: 'not-found', name, from, path, id }    the site has no such page; `id` is its own error page, or null
+ *   { kind: 'page', name, from, id, website }      show this inscription, sandboxed
+ *   { kind: 'not-found', name, from, path, id, website }  no such page; `id` is the site's own error page, or null
  *   { kind: 'profile', name, records }             no site: draw a page from the name's own records
- * `from` is the name the site belongs to. When it differs from `name`, show both.
+ * `from` is the name the site belongs to. When it differs from `name`, show both. `website` is the `url` of that name,
+ * or null: offer it beside the site as an ordinary website, and open it apart from inscribed pages.
  */
 export async function openName(rawName, path, { records, content }) {
   const name = lower(String(rawName).trim());
@@ -41,7 +42,7 @@ export async function openName(rawName, path, { records, content }) {
   let from = name;
   let { url, site } = own;
   if (!url && !site) {
-    // One step only. The other name lends its url or site and nothing else, and its own alias is never followed.
+    // One step only. The other name lends its site and url and nothing else, and its own alias is never followed.
     const other = aliasOf(name, own.cname);
     const theirs = other ? await records(other) : null;
     if (theirs && (theirs.url || theirs.site)) {
@@ -50,15 +51,15 @@ export async function openName(rawName, path, { records, content }) {
     }
   }
 
-  if (url && /^https?:\/\//i.test(url)) return { kind: 'link', name, from, url };
-  if (!site) return { kind: 'profile', name, records: own };
+  const website = url && /^https?:\/\//i.test(url) ? url : null;
+  if (!site) return website ? { kind: 'link', name, from, url } : { kind: 'profile', name, records: own };
 
   const text = await content(site);
   const map = typeof text === 'string' ? parseSiteMap(text) : null;
-  if (!map) return { kind: 'page', name, from, id: site };
+  if (!map) return { kind: 'page', name, from, id: site, website };
   const id = await findFile(map, path || '/', content);
-  if (id) return { kind: 'page', name, from, id };
-  return { kind: 'not-found', name, from, path, id: await findFile(map, '/404', content) };
+  if (id) return { kind: 'page', name, from, id, website };
+  return { kind: 'not-found', name, from, path, id: await findFile(map, '/404', content), website };
 }
 
 /** The other name, when `cname` is a different name of the same kind. */

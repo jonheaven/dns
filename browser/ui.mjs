@@ -12,6 +12,7 @@ const SELF = `<!doctype html>\n${document.documentElement.outerHTML}`;
 const PUBLIC = 'https://doginals.lol/browser';
 
 const ICONS = {
+  out: 'M14 4h6v6M20 4l-9 9M18 14v6H4V6h6',
   back: 'M15 5l-7 7 7 7', forward: 'M9 5l7 7-7 7', reload: 'M20 11a8 8 0 1 0-2.3 6.3M20 5v6h-6', stop: 'M6 6l12 12M18 6L6 18', plus: 'M12 5v14M5 12h14',
   star: 'M12 3.6l2.6 5.3 5.8.8-4.2 4.1 1 5.8-5.2-2.7-5.2 2.7 1-5.8L3.6 9.7l5.8-.8z', more: 'M12 5.5v.01M12 12v.01M12 18.5v.01',
   lock: 'M6 11h12v9H6zM8.5 11V8a3.5 3.5 0 0 1 7 0v3', warn: 'M12 4l9 16H3zM12 10v4M12 17v.01', globe: 'M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18M3 12h18M12 3c3 3 3 15 0 18M12 3c-3 3-3 15 0 18',
@@ -278,6 +279,7 @@ function drawBar() {
   $('shield').setAttribute('aria-label', `${words}. Show how.`);
   const loved = favorites.some((f) => f.to === to);
   $('star').hidden = !to;
+  $('web').hidden = !active.result?.website;
   $('star').classList.toggle('on', loved);
   $('star').setAttribute('aria-label', loved ? 'Remove from favorites' : 'Add to favorites');
   const bar = $('load');
@@ -932,6 +934,16 @@ const item = (sign, text, run, key) => button('.item', () => {
 const shareLink = () => `${/^https?:$/.test(location.protocol) ? location.href.split('#')[0] : PUBLIC}#${hashOf(active)}`;
 
 const SHEETS = {
+  web() {
+    const { website, from, proofs } = active.result;
+    const signed = proofs.some((p) => p.name === from && p.lines.some((l) => l.link && l.ok));
+    return [
+      el('h2', `${from} also has an ordinary website`),
+      el('p', 'You are on its site from the chain. The other one is not on the chain, so nothing on it can be checked here, and it can change at any time.'),
+      el('p', signed ? 'The holder of the name signed this link.' : 'This link is what the index says. It is not in the newest record, so it was not checked.'),
+      el('p', outside(website, `Continue to ${website}`)),
+    ];
+  },
   shield() {
     const { result, here } = active;
     const r = result?.record;
@@ -978,6 +990,7 @@ const SHEETS = {
       active.frame && el('div.zoom', el('span', 'Zoom'), minus, out, plus),
       item('full', 'Full screen', fullScreen),
       active.pages?.length > 1 && item('pages', `Pages of this site (${active.pages.length})`, () => openSheet('pages')),
+      active.result?.website && item('out', 'Its ordinary website', () => openSheet('web')),
       active.result?.record && item('clock', 'Earlier versions', () => openSheet('past')),
       ...(kindNow() ? addons.filter((a) => fits(a, kindNow().type)).map((a) => item('box', `Open with ${a.title}`, () => go(active, { to: openWith(a, kindNow().id) }))) : []),
       here.to && item('share', 'Share', () => openSheet('share')),
@@ -1248,6 +1261,7 @@ $('reload').onclick = () => {
 };
 $('new').onclick = () => newTab();
 $('star').onclick = toggleStar;
+$('web').onclick = () => openSheet('web');
 $('show').onclick = smallScreen;
 for (const [id, kind] of [['shield', 'shield'], ['more', 'menu'], ['count', 'tabs']]) $(id).onclick = () => (isShown(kind) ? closeSheet() : openSheet(kind));
 $('back-drop').onclick = closeSheet;

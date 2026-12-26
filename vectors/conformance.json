@@ -1799,7 +1799,7 @@
   "opens_notes": "What a name opens at the path / (spec §7.3). 'names' is every registered name with its records. kind: link = show the url and let the visitor continue, page = the site inscription, profile = the name's own records, unregistered. 'from' is the name the site belongs to. 'pay' is where a payment to the opened name goes: an address, or 'holder' for the address holding that name.",
   "opens": [
     {
-      "id": "own-url-before-own-site",
+      "id": "own-site-before-own-url",
       "names": {
         "jon.doge": {
           "url": "https://example.com/",
@@ -1808,9 +1808,64 @@
       },
       "open": "jon.doge",
       "expect": {
+        "kind": "page",
+        "from": "jon.doge",
+        "value": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaai0",
+        "website": "https://example.com/",
+        "pay": "holder"
+      }
+    },
+    {
+      "id": "own-url-alone",
+      "names": {
+        "jon.doge": {
+          "url": "https://example.com/"
+        }
+      },
+      "open": "jon.doge",
+      "expect": {
         "kind": "link",
         "from": "jon.doge",
         "value": "https://example.com/",
+        "pay": "holder"
+      }
+    },
+    {
+      "id": "own-url-before-alias",
+      "names": {
+        "jon.doge": {
+          "url": "https://example.com/",
+          "cname": "jonsite.doge"
+        },
+        "jonsite.doge": {
+          "site": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbi0"
+        }
+      },
+      "open": "jon.doge",
+      "expect": {
+        "kind": "link",
+        "from": "jon.doge",
+        "value": "https://example.com/",
+        "pay": "holder"
+      }
+    },
+    {
+      "id": "alias-lends-its-site-before-its-url",
+      "names": {
+        "jon.doge": {
+          "cname": "jonsite.doge"
+        },
+        "jonsite.doge": {
+          "url": "https://example.com/",
+          "site": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbi0"
+        }
+      },
+      "open": "jon.doge",
+      "expect": {
+        "kind": "page",
+        "from": "jonsite.doge",
+        "value": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbi0",
+        "website": "https://example.com/",
         "pay": "holder"
       }
     },
@@ -1858,8 +1913,7 @@
           "cname": "jonsite.doge"
         },
         "jonsite.doge": {
-          "url": "https://example.com/",
-          "site": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbi0"
+          "url": "https://example.com/"
         }
       },
       "open": "jon.doge",
