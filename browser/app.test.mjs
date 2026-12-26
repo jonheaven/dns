@@ -1,9 +1,11 @@
 // Run: node --test browser/app.test.mjs
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
+import { createHash } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import { describe, it } from 'node:test';
-import { makeReader, openAddress, parseAddress } from './app.mjs';
+import { NEWS, addressText, followLink, localSite, makeReader, openAddress, parseAddress, provePayTo, readNews } from './app.mjs';
+import { qrCode } from './qr.mjs';
 import { lookKey, readInscription, readTx } from '../reference/verify.mjs';
 import { pack } from './build.mjs';
 
@@ -133,10 +135,134 @@ describe('the Doge browser', () => {
     assert.equal((await open('nobody-has-this.doge', world())).kind, 'unregistered');
   });
 
+  it('puts a big file together from the chain when no host has it', async () => {
+    const chain = bigFile(['Such', ' long', ' file']);
+    const reader = makeReader(SOURCES, async (url) => {
+      const at = chain.findIndex((c) => url.endsWith(c.id));
+      if (at < 0 || url.startsWith('https://files.example')) return new Response('', { status: 404 });
+      return Response.json(url.startsWith('https://next.example') ? { txids: chain.map((c) => c.id) } : { hex: chain[at].hex });
+    });
+    const file = await reader.file(`${chain[0].id}i0`);
+    assert.deepEqual([new TextDecoder().decode(file.bytes), file.checked], ['Such long file', 'all']);
+  });
+
+  it('keeps transactions between visits, and does not trust what it kept', async () => {
+    const [{ id, hex }] = bigFile(['Wow']);
+    const kept = new Map();
+    const shelf = { get: async (k) => kept.get(k), put: (k, v) => kept.set(k, v) };
+    const online = async (url) => (url.endsWith(id) ? Response.json({ hex }) : new Response('', { status: 404 }));
+    const offline = async () => { throw new Error('offline'); };
+    await makeReader(SOURCES, online, shelf).tx(id);
+    assert.equal((await makeReader(SOURCES, offline, shelf).file(`${id}i0`)).checked, 'all');
+    kept.set(id, bigFile(['Not'])[0].hex);
+    await assert.rejects(makeReader(SOURCES, offline, shelf).tx(id), /Nobody asked/);
+  });
+
+  it('opens an inscription by its id without asking who holds anything', async () => {
+    const [{ id, hex }] = bigFile(['Wow']);
+    const asked = [];
+    const got = await open(`${id.toUpperCase()}i0`, async (url) => (asked.push(url), Response.json({ hex })));
+    assert.deepEqual([got.kind, got.id, got.wrong, asked], ['page', `${id}i0`, false, []]);
+  });
+
+  it('opens an @handle, and stops when the claim is for another one', async () => {
+    const claimOf = (text) => bigFile([text])[0];
+    const holder = 'D6jAsjkrEUmi6YPZF29D4vHouqNvThX6Dn';
+    const at = (text, handle = '@such') => {
+      const c = claimOf(text);
+      const sources = { ...SOURCES, handle: ['https://hand.example/{name}'] };
+      const say = { record: { handle, inscriptionId: `${c.id}i0`, inscription_id: `${c.id}i0`, owner: holder, satpoint: `${c.id}:0:0`, records: { site: null } } };
+      return openAddress(parseAddress('@SUCH'), makeReader(sources, async (url) => url.startsWith('https://hand.') ? Response.json(url.endsWith(encodeURIComponent(handle)) ? say : {}) : Response.json({ hex: c.hex })));
+    };
+    // The coin in these made-up transactions belongs to nobody, so only the first line can be proved.
+    assert.equal(verdicts(await at('@such'))[0], true);
+    assert.equal(verdicts(await at('{"p":"at","op":"reg","name":"such",}'))[0], true);
+    assert.equal(verdicts(await at('{"p":"dns","op":"reg","name":"@such"}'))[0], false);
+    assert.equal(verdicts(await at('@much'))[0], false);
+  });
+
+  it('does not count a record with the older lock from block 6,550,000 on', async () => {
+    const site = async (config_height) => verdicts(await open('wizard.dog', world({ content: picture, index: { 'one.example': { config_height } } }))).at(-1);
+    assert.deepEqual([await site(6_549_999), await site(6_550_000)], [true, false]);
+  });
+
+  it('says a pay address is proved only when the holder signed every byte of it', async () => {
+    const reader = makeReader(SOURCES, world({ content: picture }));
+    const got = await open('wizard.dog', world({ content: picture }));
+    const pay = (change) => provePayTo('wizard.dog', { ...got.record, ...change }, reader);
+    assert.equal((await pay({ records: {} })).ok, true);
+    assert.equal((await pay({ records: {}, owner: 'D6jAsjkrEUmi6YPZF29D4vHouqNvThX6Dn' })).ok, false);
+    assert.equal((await pay({ records: { address: 'D6jAsjkrEUmi6YPZF29D4vHouqNvThX6Dn' } })).ok, null);
+  });
+
+  it('takes news only from the holder it knows, and only when all of it is proved', async () => {
+    const news = { browser: `${'a'.repeat(64)}i0`, places: [{ open: 'Wizard.dog', title: 'T' }, { open: 'javascript:alert(1)' }, null] };
+    const said = (change = {}, checked = 'all') => readNews(
+      { file: async () => ({ checked, bytes: new TextEncoder().encode(JSON.stringify(news)) }) },
+      async () => ({ kind: 'page', id: 'x', name: 'wizard.dog', from: 'wizard.dog', wrong: false, record: { owner: NEWS.from }, proofs: [{ lines: [{ ok: true }] }], ...change }),
+    );
+    assert.deepEqual(await said(), { browser: news.browser, places: [{ to: 'wizard.dog', title: 'T', about: '' }] });
+    assert.equal(await said({ record: { owner: 'D6jAsjkrEUmi6YPZF29D4vHouqNvThX6Dn' } }), null);
+    assert.equal(await said({ proofs: [{ lines: [{ ok: true }, { ok: null }] }] }), null);
+    assert.equal(await said({}, 'start'), null);
+    assert.equal(await readNews(makeReader(SOURCES, world({ content: picture }))), null);
+  });
+
   it('reads what people type', () => {
-    assert.deepEqual(parseAddress(' Wizard.dog/about%20us?x#y '), { name: 'wizard.dog', path: '/about us' });
-    assert.deepEqual(parseAddress('https://jon.doge'), { name: 'jon.doge', path: '/' });
-    assert.equal(parseAddress('hello'), null);
+    const id = `${'ab'.repeat(32)}i0`;
+    assert.deepEqual(parseAddress(' Wizard.dog/about%20us?x#y '), { name: 'wizard.dog', path: '/about us', tail: '?x#y' });
+    assert.deepEqual(parseAddress('doge://jon.doge'), { name: 'jon.doge', path: '/' });
+    assert.deepEqual(parseAddress('@Jon'), { name: '@jon', path: '/' });
+    assert.deepEqual(parseAddress(id), { id, path: '/' });
+    for (const no of ['hello', '', 'a.', '.a', '@', 'ab'.repeat(32)]) assert.equal(parseAddress(no), null, no);
+    for (const same of ['jon.doge', 'jon.doge/a?b#c', '@jon/x', `${id}?a`]) assert.equal(addressText(parseAddress(same)), same);
+  });
+
+  it('follows links inside a site, to other names, and out to the web', () => {
+    const id = `${'ab'.repeat(32)}i0`;
+    const from = { name: 'jon.doge', path: '/blog/one' };
+    const go = (ref) => followLink(ref, from);
+    assert.deepEqual(go('two'), { to: 'jon.doge/blog/two' });
+    assert.deepEqual(go('../'), { to: 'jon.doge' });
+    assert.deepEqual(go('/a?b=1#c'), { to: 'jon.doge/a?b=1#c' });
+    assert.deepEqual(go('doge://wizard.dog/x'), { to: 'wizard.dog/x' });
+    assert.deepEqual(go('DOGE://@jon'), { to: '@jon' });
+    assert.deepEqual(go(`/content/${id}`), { to: id });
+    assert.deepEqual(go(`https://doginals.lol/content/${id}`), { to: id });
+    assert.deepEqual(go('https://example.com/a'), { out: 'https://example.com/a' });
+    assert.deepEqual(go('//example.com'), { out: 'https://example.com' });
+    for (const no of ['javascript:alert(1)', 'data:text/html,x', 'file:///c:/x', 'blob:x', 'doge://nothing']) assert.equal(go(no), null, no);
+  });
+
+  it('passes on only chain questions from a page', async () => {
+    const asked = [];
+    const { more } = makeReader({ ...SOURCES, live: ['https://live.example{path}'] }, async (url) => (asked.push(url), Response.json(1)));
+    assert.equal((await more('/r/blockheight')).status, 200);
+    for (const no of ['/r/../api/x', '/r/a?b=typed', '/api/x', '/r/a/%2e%2e/b']) assert.equal((await more(no)).status, 404, no);
+    assert.deepEqual(asked, ['https://live.example/r/blockheight']);
+  });
+
+  it('shows a folder from a disk by the rules a site has', async () => {
+    const files = ['site/index.html', 'site/about.html', 'site/a/b.css'].map((path) => ({ path, bytes: new TextEncoder().encode(path) }));
+    const site = localSite(files, makeReader(SOURCES, world()));
+    const at = async (path) => {
+      const id = await site.fileAt(path);
+      return id && (await site.reader.file(id));
+    };
+    assert.equal((await at('/')).type, 'text/html;charset=utf-8');
+    assert.equal(new TextDecoder().decode((await at('/about')).bytes), 'site/about.html');
+    assert.equal((await at('/a/b.css')).type, 'text/css');
+    assert.equal(await at('/nope'), null);
+    const one = localSite([{ path: 'cat.png', bytes: new Uint8Array(1) }], makeReader(SOURCES, world()));
+    assert.equal((await one.reader.file(await one.fileAt('/'))).type, 'image/png');
+  });
+
+  it('draws the QR code a phone expects', () => {
+    // The same squares as the qrcode.react library draws for these texts (47 texts compared when this was written).
+    const print = (text) => createHash('sha256').update(JSON.stringify(qrCode(text))).digest('hex').slice(0, 16);
+    assert.deepEqual([21, 57], [qrCode('a').length, qrCode('q'.repeat(213)).length]);
+    assert.deepEqual(['a', 'dogecoin:D6jAsjkrEUmi6YPZF29D4vHouqNvThX6Dn'].map(print), ['ad5d91aeb99cd989', 'e35613d736bb405a']);
+    assert.throws(() => qrCode('q'.repeat(214)), /too long/);
   });
 
   it('packs into one file that loads nothing, and the copy in the repo is up to date', () => {

@@ -14,6 +14,8 @@
 
 const ID = /^[0-9a-f]{64}i\d+$/i;
 const BAD_PATH = /[\p{White_Space}\p{Cc}?#\\]/u;
+/** A comma right before a closing bracket, or a text in quotes, which is left as it is (spec §5.2). */
+const TRAILING = /"(?:[^"\\]|\\.)*"|,(?=[ \t\r\n]*[}\]])/gs;
 const MAX_FILES = 2000;
 /** Site maps opened to answer one path, counting the first (spec §7.1 "Folders"). */
 const MAX_MAPS = 8;
@@ -68,7 +70,7 @@ export function aliasOf(name, cname) {
 /** A site map from an inscription's text, or null when it is an ordinary page (spec §7.1). */
 export function parseSiteMap(text) {
   // A trailing comma is allowed, because indexers allow it (spec §5.2).
-  for (const json of [text, text.replaceAll(',}', '}').replaceAll(',]', ']')]) {
+  for (const json of [text, text.replace(TRAILING, (m) => (m === ',' ? '' : m))]) {
     let body;
     try {
       body = JSON.parse(json);

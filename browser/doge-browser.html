@@ -1,86 +1,117 @@
 <!doctype html>
-<html lang="en">
-<head>
+<html lang="en"><head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <title>Doge browser</title>
 <style>
-:root{color-scheme:light dark;--bg:light-dark(#fbf8ef,#16140f);--panel:light-dark(#fff,#211e17);--ink:light-dark(#29241a,#f3ecdb);--soft:light-dark(#6d6455,#b0a68f);--line:light-dark(#e3dac4,#3a352a);--gold:light-dark(#a87407,#e8b93f);--good:light-dark(#2c7a3f,#7ccf8a);--bad:light-dark(#b3261e,#ff8a80)}
+:root{color-scheme:light dark;--bg:light-dark(#f7f2e4,#14120d);--bar:light-dark(#fffdf6,#1e1b14);--field:light-dark(#f1ead8,#2b271d);--ink:light-dark(#2a2417,#f4eddc);--soft:light-dark(#6b6250,#b3a990);--line:light-dark(#e2d8bf,#39342a);--gold:light-dark(#9a6700,#f0c04a);--good:light-dark(#2a7a3d,#7fd48e);--bad:light-dark(#b3261e,#ff8d83)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
 *{box-sizing:border-box}[hidden]{display:none!important}
-body{margin:0;height:100dvh;display:flex;flex-direction:column;background:var(--bg);color:var(--ink);font:16px/1.5 system-ui,sans-serif}
-button,input,textarea{font:inherit;color:inherit}
-button{cursor:pointer;border:1px solid var(--line);border-radius:10px;background:var(--panel);padding:.45rem .8rem}
-button:hover{border-color:var(--gold)}
-:focus-visible{outline:2px solid var(--gold);outline-offset:2px}
+body{margin:0;height:100dvh;display:flex;flex-direction:column;background:var(--bg);color:var(--ink);font:15px/1.5 system-ui,sans-serif;overflow:hidden}
+button,input,textarea,select{font:inherit;color:inherit}
+button{cursor:pointer;border:0;border-radius:8px;background:none;padding:0}
+button:disabled{opacity:.35;cursor:default}
+:focus-visible{outline:2px solid var(--gold);outline-offset:1px}
 a{color:var(--gold)}
-header{border-bottom:1px solid var(--line);padding:.5rem .75rem}
-#bar{display:flex;gap:.4rem;align-items:center}
-#bar button{min-width:2.6rem}
-#address{flex:1;min-width:0;border:1px solid var(--line);border-radius:999px;background:var(--panel);padding:.45rem 1rem}
-#care{margin:.3rem .3rem 0;font-size:.9rem}
-#via{margin:.3rem .3rem 0;color:var(--soft);font-size:.9rem}#via:empty,#twin:empty{display:none}#twin{margin:.3rem .3rem 0;font-weight:600}
-#panel{margin:.4rem .3rem 0;font-size:.9rem}
-summary{cursor:pointer;color:var(--soft)}
-#badge{font-weight:600;margin-left:.5rem}#badge.good{color:var(--good)}#badge.part{color:var(--gold)}#badge.wrong{color:var(--bad)}
-#details{max-height:45dvh;overflow:auto;padding:.3rem 0 .5rem}
-#proof{list-style:none;margin:.3rem 0 .8rem;padding:0;max-width:75ch}
-#proof li{display:flex;gap:.6rem;padding:.15rem 0}#proof .who{font-weight:600}
-.mark{width:1em;flex:none;font-weight:700;color:var(--soft)}.is-true .mark{color:var(--good)}.is-false .mark{color:var(--bad)}
-#ask{max-width:75ch}#ask label{display:block;margin:.6rem 0 .2rem}
-#ask textarea{width:100%;border:1px solid var(--line);border-radius:10px;background:var(--panel);padding:.5rem;font:13px/1.5 ui-monospace,monospace}
-main{flex:1;min-height:0;display:flex}
-#stage{flex:1;min-width:0;display:flex;overflow:auto}
-#stage iframe{flex:1;border:0;background:#fff}
-#stage pre{margin:0;padding:1rem;white-space:pre-wrap;overflow-wrap:anywhere}
+svg.i{width:20px;height:20px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round;display:block}
+header{background:var(--bar);border-bottom:1px solid var(--line);position:relative;padding:env(safe-area-inset-top) env(safe-area-inset-right) 0 env(safe-area-inset-left)}
+#tabs{display:flex;gap:2px;padding:6px 8px 0;overflow-x:auto;scrollbar-width:none}
+.tab{display:flex;align-items:center;flex:0 1 210px;min-width:96px;border-radius:9px 9px 0 0;color:var(--soft)}
+.tab.on{background:var(--field);color:var(--ink)}
+.tab>button:first-child{flex:1;min-width:0;display:flex;align-items:center;gap:7px;padding:6px 4px 6px 10px;text-align:left}
+.tab span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.tab .x{padding:3px;margin-right:5px}.tab .x svg{width:14px;height:14px}
+.fav{width:16px;height:16px;flex:none;border-radius:4px;object-fit:cover}
+#bar{display:flex;gap:2px;align-items:center;padding:5px 8px}
+.tool{width:36px;height:36px;flex:none;display:grid;place-items:center;border-radius:10px}
+.tool:hover:not(:disabled),.tab .x:hover{background:var(--field)}
+#field{flex:1;min-width:0;display:flex;align-items:center;background:var(--field);border-radius:999px;margin:0 4px;border:1px solid transparent}
+#field:focus-within{border-color:var(--gold);background:var(--bar)}
+#address{flex:1;min-width:0;border:0;background:none;outline:0;padding:7px 4px;height:36px}
+#shield{width:auto;padding:0 6px 0 10px;gap:5px;display:flex;align-items:center;font-size:13px;font-weight:600}#shield.good{color:var(--good)}#shield.part{color:var(--gold)}#shield.wrong{color:var(--bad)}#shield.none{color:var(--soft)}
+#star.on svg{fill:var(--gold);color:var(--gold)}
+#count span{border:1.8px solid currentColor;border-radius:6px;min-width:20px;height:20px;font:600 12px/17px system-ui;text-align:center}
+#load{position:absolute;left:0;bottom:-2px;height:2px;width:100%;background:var(--gold);transform-origin:left;transform:scaleX(0);opacity:0;z-index:3}
+#load.on{opacity:1;transform:scaleX(.85);transition:transform 9s cubic-bezier(.1,.7,.3,1)}#load.done{transform:scaleX(1);transition:transform .15s,opacity .3s .15s}
+#note{display:flex;gap:12px;align-items:center;padding:7px 14px;border-top:1px solid var(--line);font-size:14px}#note p{margin:0;flex:1}#note.bad{color:var(--bad);font-weight:600}
+main{flex:1;min-height:0;position:relative}
+.view{position:absolute;inset:0;overflow:auto;display:flex}
+.view>iframe{border:0;background:#fff;width:100%;height:100%;flex:none}
+.view pre{margin:0;padding:16px;white-space:pre-wrap;overflow-wrap:anywhere;font:13px/1.6 ui-monospace,monospace;width:100%}
 .media{margin:auto;max-width:100%;max-height:100%}
-.message,#home{margin:auto;padding:1.5rem;max-width:36rem;overflow-wrap:anywhere}
-h1{font-size:1.6rem;line-height:1.2;margin:0 0 .6rem;text-wrap:balance}
-.pick{border-top:1px solid var(--line);padding:.8rem 0}.pick p{margin:.2rem 0 .5rem;color:var(--soft)}
-#home p{color:var(--soft)}#home .row{display:flex;flex-wrap:wrap;gap:.5rem}
+.page{margin:auto;width:100%;max-width:720px;padding:32px 20px 48px}
+.message{max-width:520px;overflow-wrap:anywhere}
+h1{font-size:26px;line-height:1.2;margin:0 0 8px;text-wrap:balance}h2{font-size:15px;margin:28px 0 8px}
+.page p{margin:0 0 12px;max-width:65ch}.soft{color:var(--soft)}
+.btn{border:1px solid var(--line);background:var(--bar);padding:7px 14px;border-radius:10px;font-weight:500}.btn:hover{border-color:var(--gold)}
+.btn.main{background:var(--gold);border-color:var(--gold);color:light-dark(#fff,#1d1705)}
+.row{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+.tiles{display:grid;grid-template-columns:repeat(auto-fill,minmax(148px,1fr));gap:8px}
+.tile{display:flex;align-items:center;gap:10px;min-width:0;padding:11px 12px;border-radius:12px;background:var(--bar);border:1px solid var(--line);text-align:left}
+.tile:hover{border-color:var(--gold)}.tile .fav{width:26px;height:26px;border-radius:7px}
+.tile div{min-width:0}.tile b,.tile small{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.tile small{color:var(--soft)}
+.letter{width:26px;height:26px;flex:none;display:grid;place-items:center;border-radius:7px;background:var(--field);font-weight:700;color:var(--gold)}
+.hero{display:flex;gap:18px;align-items:center;margin-bottom:24px}.hero svg{width:84px;height:84px;flex:none}.hero p{margin:0}
+.drop{border:1.5px dashed var(--line);border-radius:14px;padding:16px;margin-top:28px}.over .drop{border-color:var(--gold)}
+.list{list-style:none;margin:0;padding:0}.list li{border-bottom:1px solid var(--line);display:flex;align-items:center;gap:10px}
+.list li>button:first-child{flex:1;min-width:0;text-align:left;padding:9px 4px;display:flex;gap:10px;align-items:center}.list time{color:var(--soft);font-size:13px;margin-left:auto;flex:none}
+.list span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+label{display:block;margin:14px 0 4px}
+textarea,.text,select{width:100%;border:1px solid var(--line);border-radius:10px;background:var(--bar);padding:8px 10px}textarea{font:13px/1.5 ui-monospace,monospace}
+select{width:auto}
+.check{display:flex;gap:9px;align-items:center}.check input{width:18px;height:18px;accent-color:var(--gold)}
+#back-drop{position:fixed;inset:0;z-index:5}
+#sheet{position:fixed;z-index:6;top:52px;width:min(390px,calc(100vw - 16px));max-height:calc(100dvh - 64px);overflow:auto;background:var(--bar);border:1px solid var(--line);border-radius:14px;box-shadow:0 14px 40px #0004;padding:14px 16px}
+#sheet h2{margin:0 0 8px;font-size:16px;overflow-wrap:anywhere}#sheet p{margin:0 0 10px}
+#sheet.menu{padding:6px;width:270px}
+.item{display:flex;width:100%;align-items:center;gap:12px;padding:8px 10px;text-align:left}.item:hover{background:var(--field)}.item kbd{margin-left:auto;color:var(--soft);font:12px system-ui}
+.item svg{color:var(--soft)}hr{border:0;border-top:1px solid var(--line);margin:5px 0}
+.zoom{display:flex;align-items:center;padding:3px 10px}.zoom span{flex:1}.zoom output{min-width:48px;text-align:center}
+#proof{list-style:none;margin:0 0 10px;padding:0}#proof li{display:flex;gap:9px;padding:4px 0}#proof .who{font-weight:600}
+.mark{width:1em;flex:none;font-weight:700;color:var(--soft)}.is-true .mark{color:var(--good)}.is-false .mark{color:var(--bad)}
+.fact{display:flex;gap:10px;font-size:13px;padding:3px 0}.fact span:first-child{color:var(--soft);width:70px;flex:none}.fact code{overflow-wrap:anywhere;font-size:12px}
+.qr{display:block;width:208px;height:208px;margin:0 auto 12px;border-radius:10px;background:#fff}
+.addr{display:block;overflow-wrap:anywhere;text-align:center;font:14px/1.5 ui-monospace,monospace;margin-bottom:10px}
+#hints{position:absolute;z-index:4;left:8px;right:8px;top:100%;margin:2px auto 0;max-width:760px;background:var(--bar);border:1px solid var(--line);border-radius:14px;box-shadow:0 14px 40px #0004;padding:6px;list-style:none}
+#hints li{display:flex;gap:10px;align-items:center;padding:8px 10px;border-radius:9px;cursor:pointer}#hints li[aria-selected=true],#hints li:hover{background:var(--field)}#hints small{color:var(--soft);margin-left:auto}
+#toast{position:fixed;z-index:8;left:50%;bottom:calc(20px + env(safe-area-inset-bottom));transform:translateX(-50%);background:var(--ink);color:var(--bg);border-radius:12px;padding:9px 16px;max-width:calc(100vw - 32px)}#toast a{color:inherit;font-weight:600}
+#show{position:fixed;z-index:7;top:8px;right:8px;background:#000a;color:#fff;padding:8px;border-radius:50%;opacity:.5}#show:hover{opacity:1}
+.wide header{display:none}
+#count{display:none}
+@media(max-width:640px){#tabs,kbd,#forward,#reload,#star,#new{display:none}#count{display:grid}#sheet{top:auto!important;left:0!important;right:0!important;bottom:0;width:100%!important;max-height:80dvh;border-radius:18px 18px 0 0;padding-bottom:calc(16px + env(safe-area-inset-bottom))!important}#back-drop{background:#0006}.item{padding:12px 10px}.page{padding:24px 16px 40px}#bar{padding:5px 4px}}
+@media(prefers-reduced-motion:reduce){#load.on,#load.done{transition:none}}
 </style>
 </head>
 <body>
 <header>
+<div id="tabs" role="tablist" aria-label="Tabs"></div>
 <form id="bar">
-<button type="button" id="back" aria-label="Back">←</button>
-<button type="button" id="forward" aria-label="Forward">→</button>
-<input id="address" aria-label="Doge name" placeholder="Type a Doge name, like wizard.dog" autocomplete="off" autocapitalize="none" spellcheck="false" enterkeyhint="go">
-<button>Open</button>
-</form>
-<p id="via"></p>
-<p id="twin" role="alert"></p>
-<p id="care" hidden>Made by the name’s holder, not by this browser. Never type wallet words, keys or passwords into a site.</p>
-<details id="panel">
-<summary>How do I know this is real?<span id="badge" role="status" hidden></span></summary>
-<div id="details">
-<ul id="proof"></ul>
-<details id="ask">
-<summary>Where to ask</summary>
-<label for="ask-index">Indexes, one per line. They say who holds a name.</label>
-<textarea id="ask-index" rows="2" spellcheck="false"></textarea>
-<label for="ask-tx">Transactions. Any explorer works, because the id proves the bytes.</label>
-<textarea id="ask-tx" rows="2" spellcheck="false"></textarea>
-<label for="ask-next">What spent a transaction. This is how a big file is followed to its end.</label>
-<textarea id="ask-next" rows="1" spellcheck="false"></textarea>
-<label for="ask-content">Files too big for one transaction.</label>
-<textarea id="ask-content" rows="1" spellcheck="false"></textarea>
-<p><button type="button" id="ask-save">Save</button> <button type="button" id="ask-reset">Put back the defaults</button> <span id="ask-note" role="status"></span></p>
-</details>
+<button type="button" class="tool" id="back" data-icon="back" aria-label="Back"></button>
+<button type="button" class="tool" id="forward" data-icon="forward" aria-label="Forward"></button>
+<button type="button" class="tool" id="reload" data-icon="reload" aria-label="Reload"></button>
+<div id="field">
+<button type="button" class="tool" id="shield" aria-label="What was checked"></button>
+<input id="address" aria-label="Doge name" placeholder="Type a Doge name, like wizard.dog" autocomplete="off" autocapitalize="none" spellcheck="false" enterkeyhint="go" role="combobox" aria-expanded="false" aria-controls="hints">
+<button type="button" class="tool" id="star" data-icon="star" aria-label="Add to favorites"></button>
 </div>
-</details>
+<button type="button" class="tool" id="new" data-icon="plus" aria-label="New tab"></button>
+<button type="button" class="tool" id="count" aria-label="Tabs"><span>1</span></button>
+<button type="button" class="tool" id="more" data-icon="more" aria-label="Menu" aria-haspopup="true"></button>
+</form>
+<div id="note" role="alert" hidden=""></div>
+<ul id="hints" role="listbox" hidden=""></ul>
+<div id="load"></div>
 </header>
-<main>
-<section id="home">
-<h1>A web browser that lives on Dogecoin</h1>
-<p>Type a Doge name to open its site. This page is one inscription. It reads the site from the chain and checks it here, on your device, so you don’t have to trust whoever sent it.</p>
-<div class="row"><button type="button" data-try="wizard.dog">Open wizard.dog</button><button type="button" id="save">Keep a copy of this browser</button></div>
-</section>
-<section id="stage" hidden></section>
-</main>
+<main id="stage"></main>
+<div id="back-drop" hidden=""></div>
+<div id="sheet" role="dialog" hidden=""></div>
+<div id="toast" role="status" hidden=""></div>
+<button type="button" id="show" data-icon="shrink" aria-label="Show the bar" hidden=""></button>
 <script type="module">
 
 const ID = /^[0-9a-f]{64}i\d+$/i;
 const BAD_PATH = /[\p{White_Space}\p{Cc}?#\\]/u;
+const TRAILING = /"(?:[^"\\]|\\.)*"|,(?=[ \t\r\n]*[}\]])/gs;
 const MAX_FILES = 2000;
 const MAX_MAPS = 8;
 const lower = (s) => s.replace(/[A-Z]/g, (c) => c.toLowerCase());
@@ -113,7 +144,7 @@ function aliasOf(name, cname) {
  return other && other !== name && other.startsWith('@') === name.startsWith('@') ? other : null;
 }
 function parseSiteMap(text) {
- for (const json of [text, text.replaceAll(',}', '}').replaceAll(',]', ']')]) {
+ for (const json of [text, text.replace(TRAILING, (m) => (m === ',' ? '' : m))]) {
   let body;
   try {
    body = JSON.parse(json);
@@ -509,16 +540,19 @@ function claimsName(source, name) {
 }
 const DEFAULTS = {
  index: ['https://doginals.lol/api/indexer/api/dns/name/{name}'],
+ handle: ['https://doginals.lol/api/indexer/api/at/name/{name}'],
  tx: ['https://doginals.lol/api/indexer/api/tx/{txid}/raw', 'https://api.blockcypher.com/v1/doge/main/txs/{txid}?includeHex=true&limit=1'],
  next: ['https://doginals.lol/api/indexer/api/tx/{txid}/parts', 'https://api.blockcypher.com/v1/doge/main/txs/{txid}?limit=1'],
+ live: ['https://doginals.lol/api/indexer{path}'],
  content: ['https://doginals.lol/content/{id}'],
 };
+const NEWS = { page: 'wizard.dog/browser.json', from: 'DDMg44HLnLCHsjdviuxfLsqvUJUG7Rmrat' };
 const INSCRIPTION_ID = /^[0-9a-f]{64}i\d+$/;
 const WAIT = 20_000;
 const MOST_PARTS = 60;
 const words = (bytes) => new TextDecoder().decode(bytes);
 const hostOf = (url) => url.split('/')[2] ?? url;
-function makeReader(sources, get) {
+function makeReader(sources, get, shelf = null) {
  const kept = new Map();
  const once = (key, make) => {
   if (!kept.has(key)) {
@@ -538,13 +572,21 @@ function makeReader(sources, get) {
   }
  };
  const tx = (txid) => once(`tx ${txid}`, async () => {
+  try {
+   const found = readTx(await shelf.get(txid));
+   if (found.id === txid) return found;
+  } catch {
+  }
   for (const url of sources.tx) {
    try {
     const res = await ask(url.replace('{txid}', txid));
     if (!res.ok) continue;
     const body = await res.text();
-    const found = readTx(body.trim().startsWith('{') ? JSON.parse(body).hex : body.trim());
-    if (found.id === txid) return found;
+    const hex = body.trim().startsWith('{') ? JSON.parse(body).hex : body.trim();
+    const found = readTx(hex);
+    if (found.id !== txid) continue;
+    shelf?.put(txid, hex);
+    return found;
    } catch {
    }
   }
@@ -564,6 +606,8 @@ function makeReader(sources, get) {
    } catch {
    }
   }
+  const whole = first && (await gather(id).catch(() => null));
+  if (whole) return { id, type: whole.type, bytes: whole.body, checked: 'all' };
   throw new Error(`Nobody asked has the file ${id.slice(0, 8)}…`);
  });
  const after = async (txid, first) => {
@@ -586,29 +630,30 @@ function makeReader(sources, get) {
   }
   return null;
  };
- const proveWhole = (id) => once(`whole ${id}`, async () => {
-  const f = await file(id);
+ const gather = (id) => once(`whole ${id}`, async () => {
   const parts = [await tx(id.slice(0, 64))];
   for (;;) {
    const read = readInscription(parts);
-   if (!read.left) {
-    const ok = read.body.length === f.bytes.length && read.body.every((b, i) => b === f.bytes[i]);
-    f.checked = ok ? 'all' : 'wrong';
-    return ok;
-   }
+   if (!read.left) return read;
    const next = parts.length < MOST_PARTS && (await after(parts.at(-1).id, parts[0].id));
    if (!next) throw new Error('The rest of the file could not be followed.');
    parts.push(await tx(next));
    if (readInscription(parts).left === read.left) throw new Error('The rest of the file could not be followed.');
   }
  });
+ const proveWhole = async (id) => {
+  const [f, read] = [await file(id), await gather(id)];
+  const ok = read.body.length === f.bytes.length && read.body.every((b, i) => b === f.bytes[i]);
+  f.checked = ok ? 'all' : 'wrong';
+  return ok;
+ };
  const isText = (type) => /json|text\/plain/i.test(type);
  const content = async (id) => {
   const f = await file(id);
   return isText(f.type) && f.bytes.length < 800_000 ? words(f.bytes) : null;
  };
  const answers = (name) => once(`name ${name}`, async () => {
-  const all = await Promise.all(sources.index.map(async (url) => {
+  const all = await Promise.all(sources[isHandle(name) ? 'handle' : 'index'].map(async (url) => {
    try {
     const res = await ask(url.replace('{name}', encodeURIComponent(name)));
     if (res.status === 404) return { from: hostOf(url), record: null };
@@ -618,7 +663,16 @@ function makeReader(sources, get) {
     if (!r) return { from: hostOf(url), record: null };
     return {
      from: hostOf(url),
-     record: { name: r.name, claim: r.inscription_id, owner: r.owner, satpoint: r.satpoint, config: r.config_inscription_id ?? null, records: r.records ?? {} },
+     record: {
+      name: r.name ?? r.handle,
+      claim: r.inscription_id,
+      owner: r.owner,
+      satpoint: r.satpoint,
+      config: r.config_inscription_id ?? r.configInscriptionId ?? null,
+      records: Object.fromEntries(Object.entries(r.records ?? {}).filter(([, v]) => v !== null && v !== '')),
+      configHeight: r.config_height ?? r.configHeight ?? null,
+      pending: r.status === 'pending',
+     },
      twins: Array.isArray(r.twins) ? r.twins : [],
     };
    } catch {
@@ -629,10 +683,47 @@ function makeReader(sources, get) {
   if (!said.length) throw new Error('None of the indexes answered. Check your connection, or add another index under “Where to ask”.');
   return said;
  });
- return { tx, file, proveWhole, content, answers };
+ const more = async (path) => {
+  if (!/^\/r\/[\w@:/-]+$/.test(path)) return { status: 404, type: 'text/plain', bytes: new Uint8Array() };
+  for (const url of sources.live) {
+   try {
+    const res = await ask(url.replace('{path}', path));
+    return { status: res.status, type: res.headers.get('content-type') ?? '', bytes: new Uint8Array(await res.arrayBuffer()) };
+   } catch {
+   }
+  }
+  throw new Error('Nobody asked could answer.');
+ };
+ return { tx, file, proveWhole, content, answers, more };
+}
+const LOCK_FROM = 6_550_000;
+const isHandle = (name) => name.startsWith('@');
+function handleBody(source) {
+ for (const json of [source, looseCommas(source)]) {
+  try {
+   const v = JSON.parse(json);
+   if (!v || typeof v !== 'object' || String(v.p).toLowerCase() !== 'at') return null;
+   return v.config && typeof v.config === 'object' && !Array.isArray(v.config) ? { ...v.config, ...v } : v;
+  } catch {
+  }
+ }
+ return null;
+}
+const handleOf = (raw) => lowerName(`|${raw}|`).slice(1, -1).replace(/[\uFE0E\uFE0F]/g, '').replace(/^@?/, '@');
+function claims(source, name) {
+ if (!isHandle(name)) return claimsName(source, name);
+ const text = source.replace(/^\uFEFF/, '').replace(/\r?\n$/, '');
+ if (!text.trimStart().startsWith('{')) return /^[@\uFF20]/.test(text) && handleOf(text) === name;
+ const body = handleBody(text);
+ return /^reg(ister)?$/i.test(String(body?.op)) && typeof body.name === 'string' && handleOf(body.name) === name;
+}
+function recordBody(source, name) {
+ const body = isHandle(name) ? handleBody(source) : dnsBody(source);
+ if (typeof body?.name !== 'string') return null;
+ return (isHandle(name) ? handleOf(body.name) : lowerName(body.name)) === name ? body : null;
 }
 function disagreement(said) {
- const key = ({ record: r }) => (r ? [r.claim, r.owner, r.config, r.records.site ?? '', r.records.url ?? ''].join(' ') : 'nobody');
+ const key = ({ record: r }) => (r ? [r.claim, r.owner, r.config, r.records.site ?? '', r.records.url ?? '', r.records.address ?? ''].join(' ') : 'nobody');
  return said.some((s) => key(s) !== key(said[0]));
 }
 async function proveName(name, record, reader) {
@@ -641,7 +732,7 @@ async function proveName(name, record, reader) {
  if (!INSCRIPTION_ID.test(claim) || !owner) return [{ ok: false, text: 'The index did not say which inscription is the name.' }];
  try {
   const file = await reader.file(claim);
-  const ok = claimsName(words(file.bytes), name);
+  const ok = claims(words(file.bytes), name);
   lines.push({ ok: ok && file.checked === 'all' ? true : ok ? null : false, text: !ok ? `That inscription does not claim ${name}.` : file.checked === 'all' ? `The inscription that claims ${name} is real.` : `The claim of ${name} could not be checked against the chain.` });
  } catch (e) {
   lines.push({ ok: null, text: `The claim could not be checked. ${e.message}` });
@@ -659,8 +750,8 @@ async function proveName(name, record, reader) {
  try {
   const reveal = await reader.tx(config.slice(0, 64));
   const signed = checkRecordWriter(reveal, await reader.tx(reveal.inputs[0].txid), owner);
-  const body = dnsBody(words(readInscription(reveal)?.body ?? new Uint8Array()));
-  if (!signed.signed || !body || lowerName(body.name) !== name) {
+  const body = recordBody(words(readInscription(reveal)?.body ?? new Uint8Array()), name);
+  if (!signed.signed || !body) {
    return [...lines, { ok: false, text: 'The holder’s key did not sign this record.' }];
   }
   const site = recordText(body, 'site', 'relay', 'insc', 'html');
@@ -668,27 +759,200 @@ async function proveName(name, record, reader) {
   const setsIt = records.url ? recordText(body, 'url', 'website') !== undefined : (site ?? own)?.trim().toLowerCase() === records.site;
   if (!setsIt) lines.push({ ok: null, text: 'The holder signed the newest record, but an older one set the site.' });
   else if (signed.bound) lines.push({ ok: true, text: 'The holder’s key signed the record that sets this site, every byte of it.' });
-  else lines.push({ ok: true, text: 'The holder’s key signed the record that sets this site. It uses the older lock, so its wording rests on that transaction being in a block.' });
+  else if (record.configHeight >= LOCK_FROM) lines.push({ ok: false, text: 'The record that sets this site has the older lock. From block 6,550,000 such a record does not count.' });
+  else lines.push({ ok: true, text: 'The holder’s key signed the record that sets this site. It uses the older lock, which counts only before block 6,550,000, so its wording rests on that transaction being in an earlier block.' });
  } catch (e) {
   lines.push({ ok: null, text: `The record could not be checked. ${e.message}` });
  }
  return lines;
 }
+async function provePayTo(name, record, reader) {
+ const { owner, satpoint, config, records } = record;
+ let text = 'This is what the index says. It could not be proved here, so check it with the person you are paying.';
+ try {
+  if (!records.address || records.address === owner) {
+   const [txid, vout] = String(satpoint).split(':');
+   const ok = paysAddress(await reader.tx(txid), Number(vout), owner);
+   return { address: owner, ok, text: ok ? 'This is the address that holds the name.' : 'The index names the wrong holder. Do not pay.' };
+  }
+  const reveal = await reader.tx(config.slice(0, 64));
+  const signed = checkRecordWriter(reveal, await reader.tx(reveal.inputs[0].txid), owner);
+  const body = recordBody(words(readInscription(reveal)?.body ?? new Uint8Array()), name);
+  if (signed.bound && body && recordText(body, 'address', 'rev')?.trim() === records.address) {
+   return { address: records.address, ok: true, text: 'The holder’s key signed this address, every byte of it.' };
+  }
+  if (signed.signed) text = 'The holder signed this record with the older lock, which does not protect every letter of it. Check the address with the person you are paying. The holder can fix this by saving the address again.';
+ } catch {
+ }
+ return { address: records.address || owner, ok: null, text };
+}
 function parseAddress(typed) {
- const m = /^(?:[a-z][a-z0-9+.-]*:\/\/)?([^/?#\s]+)([^?#]*)/i.exec(typed.trim());
- if (!m || !m[1].includes('.')) return null;
+ const alone = /^(?:doge:\/\/)?([0-9a-f]{64}i\d+)\/?([?#].*)?$/i.exec(typed.trim());
+ if (alone) return { id: alone[1].toLowerCase(), path: '/', ...(alone[2] && { tail: alone[2] }) };
+ const m = /^(?:[a-z][a-z0-9+.-]*:\/\/)?([^/?#\s]+)([^?#]*)([?#]\S*)?/i.exec(typed.trim());
+ if (!m || !(/^[@\uFF20]./.test(m[1]) || /[^.]\.[^.]/.test(m[1]))) return null;
  let path = m[2] || '/';
  try {
   path = decodeURIComponent(path);
  } catch {
  }
- return { name: lowerName(m[1]), path };
+ return { name: isHandle(lowerName(m[1])) ? handleOf(m[1]) : lowerName(m[1]), path, ...(m[3]?.length > 1 && { tail: m[3] }) };
 }
-const TYPES = { css: 'text/css', js: 'text/javascript', mjs: 'text/javascript', svg: 'image/svg+xml' };
+const addressText = ({ id, name, path, tail = '' }) => id ? `${id}${tail}` : `${name}${path === '/' && !tail ? '' : path}${tail}`;
+function followLink(ref, from) {
+ ref = ref.trim();
+ if (/^doge:\/\//i.test(ref)) {
+  const at = parseAddress(ref);
+  return at && { to: addressText(at) };
+ }
+ if (/^(https?:|mailto:|dogecoin:)/i.test(ref) || ref.startsWith('//')) {
+  const inscribed = /^(?:https?:)?\/\/[^/]+\/content\/([0-9a-f]{64}i\d+)\/?$/i.exec(ref);
+  return inscribed ? { to: inscribed[1].toLowerCase() } : { out: ref.startsWith('//') ? `https:${ref}` : ref };
+ }
+ if (/^[a-z][a-z0-9+.-]*:/i.test(ref)) return null;
+ const url = new URL(ref, new URL(from.path, 'http://site'));
+ const inscribed = INSCRIBED.exec(url.pathname);
+ if (inscribed) return { to: inscribed[1].toLowerCase() };
+ let path = url.pathname;
+ try {
+  path = decodeURIComponent(path);
+ } catch {
+ }
+ return { to: addressText({ ...from, path, tail: `${url.search}${url.hash}` }) };
+}
+const TYPES = {
+ html: 'text/html;charset=utf-8', css: 'text/css', js: 'text/javascript', mjs: 'text/javascript', json: 'application/json', txt: 'text/plain;charset=utf-8',
+ svg: 'image/svg+xml', png: 'image/png', jpg: 'image/jpeg', jpeg: 'image/jpeg', gif: 'image/gif', webp: 'image/webp', avif: 'image/avif', ico: 'image/x-icon',
+ mp3: 'audio/mpeg', wav: 'audio/wav', ogg: 'audio/ogg', mp4: 'video/mp4', webm: 'video/webm', wasm: 'application/wasm', woff2: 'font/woff2', glb: 'model/gltf-binary',
+};
+const endingOf = (type) => Object.keys(TYPES).find((k) => TYPES[k].split(';')[0] === type) ?? 'bin';
+const typeOf = (path) => TYPES[path.split('.').pop().toLowerCase()] ?? 'application/octet-stream';
 const INSCRIBED = /^(?:https?:\/\/[^/]+)?\/content\/([0-9a-f]{64}i\d+)\/?$/i;
-async function packPage(html, path, { fileAt, reader, contentHost, used, parse }) {
+function insidePage($) {
+ const up = (m) => parent.postMessage(m, '*');
+ const quietly = (f) => {
+  try {
+   return f();
+  } catch {
+   return undefined;
+  }
+ };
+ window.dogeSite = Object.freeze({ name: $.name, path: $.path, query: $.tail });
+ const box = (start, keep) => {
+  const data = new Map(Object.entries(start));
+  let timer;
+  const changed = () => {
+   if (!keep) return;
+   clearTimeout(timer);
+   timer = setTimeout(() => up({ dogeSave: Object.fromEntries(data) }), 300);
+  };
+  const api = {
+   getItem: (k) => data.get(String(k)) ?? null,
+   setItem: (k, v) => (data.set(String(k), String(v)), changed()),
+   removeItem: (k) => (data.delete(String(k)), changed()),
+   clear: () => (data.clear(), changed()),
+   key: (i) => [...data.keys()][i] ?? null,
+  };
+  return new Proxy(api, {
+   get: (t, k) => (k === 'length' ? data.size : k in t ? t[k] : data.get(String(k))),
+   set: (t, k, v) => (t.setItem(k, v), true),
+   deleteProperty: (t, k) => (t.removeItem(k), true),
+   has: (t, k) => k in t || data.has(String(k)),
+   ownKeys: () => [...data.keys()],
+   getOwnPropertyDescriptor: (t, k) => (data.has(k) ? { value: data.get(k), enumerable: true, configurable: true, writable: true } : undefined),
+  });
+ };
+ for (const [k, value] of [['localStorage', box($.saved, true)], ['sessionStorage', box({}, false)]]) {
+  quietly(() => Object.defineProperty(window, k, { value, configurable: true }));
+ }
+ quietly(() => Object.defineProperty(document, 'cookie', { get: () => '', set() {}, configurable: true }));
+ let asked = 0;
+ const waiting = new Map();
+ const ours = (ref) => {
+  ref = String(ref);
+  if (ref.startsWith($.host)) return `/content/${ref.slice($.host.length)}`;
+  return /^([a-z][a-z0-9+.-]*:|\/\/|#|$)/i.test(ref) ? null : ref;
+ };
+ const get = (ref) => new Promise((done) => {
+  waiting.set(++asked, done);
+  up({ dogeGet: ref, n: asked });
+ });
+ addEventListener('message', (e) => {
+  if (e.source !== parent || !e.data) return;
+  if (waiting.has(e.data.n)) {
+   e.stopImmediatePropagation();
+   waiting.get(e.data.n)(e.data);
+   waiting.delete(e.data.n);
+  } else if (e.data.dogePrint) {
+   e.stopImmediatePropagation();
+   print();
+  }
+ });
+ const realFetch = window.fetch;
+ window.fetch = async (what, how) => {
+  const ref = /^get$/i.test(how?.method ?? what?.method ?? 'get') ? ours(typeof what === 'string' || what instanceof URL ? what : what.url) : null;
+  if (ref === null) return realFetch(what, how);
+  const got = await get(ref);
+  if (!got.status) throw new TypeError('Failed to fetch');
+  return new Response(got.bytes, { status: got.status, headers: { 'content-type': got.type } });
+ };
+ const swap = async (el, ref) => {
+  const got = await get(ref);
+  if (got.status === 200) el.src = URL.createObjectURL(new Blob([got.bytes], { type: got.type }));
+  else el.dispatchEvent(new Event('error'));
+ };
+ for (const kind of [HTMLImageElement, HTMLMediaElement, HTMLScriptElement, HTMLSourceElement]) {
+  const src = Object.getOwnPropertyDescriptor(kind.prototype, 'src');
+  Object.defineProperty(kind.prototype, 'src', {
+   ...src,
+   set(v) {
+    const ref = ours(v);
+    if (ref) void swap(this, ref);
+    else src.set.call(this, v);
+   },
+  });
+ }
+ const plainSet = Element.prototype.setAttribute;
+ Element.prototype.setAttribute = function (k, v) {
+  if (/^src$/i.test(k) && /^(IMG|AUDIO|VIDEO|SCRIPT|SOURCE)$/.test(this.tagName) && ours(v)) this.src = v;
+  else plainSet.call(this, k, v);
+ };
+ quietly(() => new PerformanceObserver((list) => {
+  if (list.getEntries().some((e) => e.name.startsWith($.host))) up({ dogeHost: true });
+ }).observe({ type: 'resource', buffered: true }));
+ const link = (e) => {
+  const a = e.composedPath().find((n) => n.tagName === 'A' || n.tagName === 'a' || n.tagName === 'AREA');
+  const ref = a?.getAttribute('href') ?? a?.getAttribute('xlink:href');
+  if (!ref || e.defaultPrevented || e.button > 1 || a.hasAttribute('download') || /^(javascript|data|blob):/i.test(ref)) return;
+  e.preventDefault();
+  if (ref.startsWith('#')) location.hash = ref;
+  else up({ dogeOpen: ref, tab: e.button === 1 || e.ctrlKey || e.metaKey || a.target === '_blank' });
+ };
+ addEventListener('click', link);
+ addEventListener('auxclick', link);
+ window.open = (ref) => (up({ dogeOpen: String(ref ?? ''), tab: true }), null);
+ for (const how of ['pushState', 'replaceState']) {
+  const real = history[how];
+  history[how] = function (state, title, ref) {
+   real.call(history, state, title);
+   if (ref) up({ dogePath: String(ref) });
+  };
+ }
+ addEventListener('keydown', (e) => {
+  if (e.altKey && !e.ctrlKey && !e.metaKey && /^Key[TWLR]$/.test(e.code)) (e.preventDefault(), up({ dogeKey: e.code }));
+ });
+ if ($.tail.includes('#')) addEventListener('DOMContentLoaded', () => (location.hash = $.tail.slice($.tail.indexOf('#'))));
+}
+const dataUrl = (type, bytes) => {
+ let s = '';
+ for (let i = 0; i < bytes.length; i += 8192) s += String.fromCharCode(...bytes.subarray(i, i + 8192));
+ return `data:${type.replace(/\s/g, '')};base64,${btoa(s)}`;
+};
+const IMPORTS = /(\bfrom\s*|\bimport\s*\(?\s*)(["'])((?:\.{0,2}\/)[^"'\n]+)\2/g;
+async function packPage(html, at, { fileAt, reader, contentHost, used, parse, saved = {} }) {
  const host = contentHost.replace(/\{id\}.*$/, '');
- const doc = parse(html.replace(/(["'`(=])\/content\/(?=[0-9a-f]{64}i\d)/gi, `$1${host}`));
+ const { path } = at;
+ const doc = parse(html);
  const base = new URL(path, 'http://site');
  const target = (ref, from = base) => {
   if (!ref || /^(#|data:|blob:|mailto:|javascript:)/i.test(ref)) return null;
@@ -696,12 +960,12 @@ async function packPage(html, path, { fileAt, reader, contentHost, used, parse }
   if (inscribed) return { id: inscribed[1].toLowerCase() };
   const url = new URL(ref, from);
   if (url.host !== 'site') return null;
-  let at = url.pathname;
+  let where = url.pathname;
   try {
-   at = decodeURIComponent(at);
+   where = decodeURIComponent(where);
   } catch {
   }
-  return { path: at, hash: url.hash };
+  return { path: where };
  };
  const load = async (ref, from) => {
   const t = target(ref, from);
@@ -709,20 +973,32 @@ async function packPage(html, path, { fileAt, reader, contentHost, used, parse }
   if (!id) return null;
   const f = await reader.file(id);
   used.set(id, f);
-  return { ...f, at: t.path, type: f.type || TYPES[(t.path ?? '').split('.').pop()] || 'application/octet-stream' };
- };
- const dataUrl = (type, bytes) => {
-  let s = '';
-  for (let i = 0; i < bytes.length; i += 8192) s += String.fromCharCode(...bytes.subarray(i, i + 8192));
-  return `data:${type.replace(/\s/g, '')};base64,${btoa(s)}`;
+  return { ...f, at: t.path, type: f.type || typeOf(t.path ?? '') };
  };
  const packCss = async (css, from) => {
   const refs = [...new Set([...css.matchAll(/url\(\s*(['"]?)([^'")]+)\1\s*\)/g)].map((m) => m[2]))];
+  for (const m of css.matchAll(/@import\s+(['"])([^'"]+)\1/g)) refs.push(m[2]);
   for (const ref of refs) {
    const f = await load(ref, from).catch(() => null);
-   if (f) css = css.replaceAll(ref, dataUrl(f.type, f.bytes));
+   if (!f) continue;
+   const inner = /css/i.test(f.type) && f.at ? new TextEncoder().encode(await packCss(words(f.bytes), new URL(f.at, base))) : f.bytes;
+   css = css.replaceAll(ref, dataUrl(f.type, inner));
   }
   return css;
+ };
+ const packed = new Map();
+ const packJs = async (js, from, inside = []) => {
+  for (const ref of new Set([...js.matchAll(IMPORTS)].map((m) => m[3]))) {
+   const key = target(ref, from)?.id ?? new URL(ref, from).pathname;
+   if (inside.includes(key)) continue;
+   if (!packed.has(key)) {
+    packed.set(key, load(ref, from).then(async (f) => f && dataUrl('text/javascript;charset=utf-8', new TextEncoder().encode(
+     await packJs(words(f.bytes), f.at ? new URL(f.at, base) : base, [...inside, key])))).catch(() => null));
+   }
+   const url = await packed.get(key);
+   if (url) js = js.replace(IMPORTS, (all, lead, q, r) => (r === ref ? `${lead}${q}${url}${q}` : all));
+  }
+  return js;
  };
  const jobs = [];
  for (const [select, attr] of [['img,script,audio,video,source,embed,track,input', 'src'], ['link', 'href'], ['video', 'poster'], ['image', 'href']]) {
@@ -731,9 +1007,11 @@ async function packPage(html, path, { fileAt, reader, contentHost, used, parse }
    if (!ref) continue;
    jobs.push(load(ref).then(async (f) => {
     if (!f) return;
+    const from = f.at ? new URL(f.at, base) : base;
     if (select === 'link' && /stylesheet/i.test(el.getAttribute('rel') ?? '')) {
-     const css = await packCss(words(f.bytes), f.at ? new URL(f.at, base) : base);
-     el.setAttribute(attr, dataUrl('text/css;charset=utf-8', new TextEncoder().encode(css)));
+     el.setAttribute(attr, dataUrl('text/css;charset=utf-8', new TextEncoder().encode(await packCss(words(f.bytes), from))));
+    } else if (el.getAttribute('type') === 'module') {
+     el.setAttribute(attr, dataUrl('text/javascript;charset=utf-8', new TextEncoder().encode(await packJs(words(f.bytes), from))));
     } else el.setAttribute(attr, dataUrl(f.type, f.bytes));
     el.removeAttribute('srcset');
     el.removeAttribute('integrity');
@@ -742,21 +1020,32 @@ async function packPage(html, path, { fileAt, reader, contentHost, used, parse }
   }
  }
  for (const el of doc.querySelectorAll('style')) jobs.push(packCss(el.textContent, base).then((css) => (el.textContent = css)));
- await Promise.all(jobs);
- for (const a of doc.querySelectorAll('a[href]')) {
-  const t = target(a.getAttribute('href'));
-  if (t?.path) a.setAttribute('data-doge-open', t.path);
-  else if (/^https?:/i.test(a.getAttribute('href'))) {
-   a.setAttribute('target', '_blank');
-   a.setAttribute('rel', 'noopener noreferrer');
+ for (const el of doc.querySelectorAll('script:not([src])')) {
+  const type = el.getAttribute('type') ?? '';
+  if (type === 'module') jobs.push(packJs(el.textContent, base).then((js) => (el.textContent = js.replace(/<\/script/gi, '<\\/script'))));
+  if (type === 'importmap') {
+   jobs.push((async () => {
+    const map = JSON.parse(el.textContent);
+    for (const [k, ref] of Object.entries(map.imports ?? {})) {
+     const f = await load(ref);
+     if (f) map.imports[k] = dataUrl('text/javascript;charset=utf-8', new TextEncoder().encode(await packJs(words(f.bytes), f.at ? new URL(f.at, base) : base)));
+    }
+    el.textContent = JSON.stringify(map).replace(/</g, '\\u003c');
+   })().catch(() => undefined));
   }
  }
- const rules = `default-src 'none'; script-src 'unsafe-inline' 'unsafe-eval' data: blob: ${host}; style-src 'unsafe-inline' data: ${host}; img-src data: blob: ${host}; media-src data: blob: ${host}; font-src data: ${host}; connect-src data: blob: ${host}; frame-src data: ${host}; worker-src blob: data:; form-action 'none'; base-uri 'none'`;
- const links = `addEventListener('click',e=>{const a=e.target.closest&&e.target.closest('[data-doge-open]');if(a){e.preventDefault();parent.postMessage({dogeOpen:a.getAttribute('data-doge-open')},'*')}})`;
- const usesHost = doc.documentElement.outerHTML.includes(host);
+ await Promise.all(jobs);
+ const rules = `default-src 'none'; script-src 'unsafe-inline' 'unsafe-eval' data: blob: ${host}; style-src 'unsafe-inline' data: blob: ${host}; img-src data: blob: ${host}; media-src data: blob: ${host}; font-src data: blob: ${host}; connect-src data: blob: ${host}; frame-src data: blob: ${host}; worker-src blob: data:; form-action 'none'; base-uri 'none'`;
+ const about = { name: at.name ?? at.id, path, tail: at.tail ?? '', host, saved };
+ const start = `(${insidePage})(${JSON.stringify(about).replace(/</g, '\\u003c')})`;
+ const body = doc.documentElement.outerHTML.replace(/(["'`(=])\/content\/(?=[0-9a-f]{64}i\d)/gi, `$1${host}`);
+ const icon = doc.querySelector('link[rel~=icon]')?.getAttribute('href') ?? '';
  return {
-  html: `<!doctype html><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="${rules}"><script>${links}<\/script>${doc.documentElement.outerHTML}`,
-  usesHost,
+  html: `<!doctype html><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="${rules}"><script>${start}<\/script>${body}`,
+  save: `<!doctype html><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="${rules}">${body}`,
+  title: (doc.querySelector('title')?.textContent ?? '').trim().replace(/\s+/g, ' ').slice(0, 80),
+  icon: icon.startsWith('data:image/') ? icon : '',
+  load,
  };
 }
 async function twinsOf(name, said, reader) {
@@ -770,6 +1059,7 @@ async function twinsOf(name, said, reader) {
  return [...found];
 }
 async function openAddress(address, reader, choose = 0) {
+ if (address.id) return { kind: 'page', id: address.id, said: [], proofs: [], twins: [], wrong: false };
  const said = await reader.answers(address.name);
  if (!choose && disagreement(said)) return { kind: 'disagree', name: address.name, said };
  const pick = Math.max(0, choose - 1);
@@ -792,255 +1082,1179 @@ async function openAddress(address, reader, choose = 0) {
  }
  const site = known.get(shown.from)?.record?.records.site;
  const twins = await twinsOf(address.name, said, reader);
- return { ...shown, said, proofs, site, twins, wrong: proofs.some((p) => p.lines.some((l) => l.ok === false)) };
+ return { ...shown, record: said[pick].record, said, proofs, site, twins, wrong: proofs.some((p) => p.lines.some((l) => l.ok === false)) };
 }
 async function siteFiles(site, reader) {
- const source = await reader.content(site);
+ const source = site ? await reader.content(site) : null;
  const map = source === null ? null : parseSiteMap(source);
- return (path) => (map ? findFile(map, path, reader.content) : null);
+ return { fileAt: (path) => (map ? findFile(map, path, reader.content) : null), pages: map ? [...map.files.keys()].filter((p) => !p.endsWith('/*')) : [] };
+}
+function localSite(files, reader) {
+ const top = files[0]?.path.split('/')[0];
+ const nested = files.every((f) => f.path.startsWith(`${top}/`));
+ const at = new Map(files.map((f) => [`/${nested ? f.path.slice(top.length + 1) : f.path}`, f.bytes]));
+ if (at.size === 1) at.set('/', [...at.values()][0]);
+ const map = { files: new Map([...at.keys()].map((p) => [p, `disk:${p}`])), entry: null };
+ const only = [...at.keys()][0];
+ return {
+  pages: [...at.keys()],
+  fileAt: (path) => findFile(map, path, reader.content),
+  reader: {
+   ...reader,
+   file: async (id) => {
+    if (!id.startsWith('disk:')) return reader.file(id);
+    const path = id.slice(5);
+    return { id, type: typeOf(path === '/' ? only : path), bytes: at.get(path), checked: 'disk' };
+   },
+  },
+ };
+}
+async function readNews(reader, open = openAddress) {
+ const r = await open(parseAddress(NEWS.page), reader);
+ if (r.kind !== 'page' || r.wrong || r.from !== r.name || r.record?.owner !== NEWS.from) return null;
+ if (!r.proofs.every((p) => p.lines.every((l) => l.ok))) return null;
+ const file = await reader.file(r.id);
+ if (file.checked !== 'all') return null;
+ let said;
+ try {
+  said = JSON.parse(words(file.bytes));
+ } catch {
+  return null;
+ }
+ const text = (v, most) => String(v ?? '').slice(0, most);
+ return {
+  browser: /^[0-9a-f]{64}i\d+$/.test(said?.browser ?? '') ? said.browser : null,
+  places: (Array.isArray(said?.places) ? said.places : [])
+   .filter((p) => typeof p?.open === 'string' && parseAddress(p.open))
+   .slice(0, 24)
+   .map((p) => ({ to: addressText(parseAddress(p.open)), title: text(p.title, 60), about: text(p.about, 80) })),
+ };
+}
+const PER_BLOCK = [10, 16, 26, 18, 24, 16, 18, 22, 22, 26];
+const BLOCKS = [1, 1, 1, 2, 2, 4, 4, 4, 5, 5];
+const gfTimes = (a, b) => {
+ let z = 0;
+ for (let i = 7; i >= 0; i--) z = (z << 1) ^ ((z >>> 7) * 0x11d) ^ (((b >>> i) & 1) * a);
+ return z;
+};
+function checkBytes(data, degree) {
+ const divisor = Array(degree).fill(0);
+ divisor[degree - 1] = 1;
+ for (let i = 0, root = 1; i < degree; i++, root = gfTimes(root, 2)) {
+  for (let j = 0; j < degree; j++) divisor[j] = gfTimes(divisor[j], root) ^ (divisor[j + 1] ?? 0);
+ }
+ const rest = Array(degree).fill(0);
+ for (const b of data) {
+  const factor = b ^ rest.shift();
+  rest.push(0);
+  divisor.forEach((d, i) => (rest[i] ^= gfTimes(d, factor)));
+ }
+ return rest;
+}
+const MASKS = [
+ (x, y) => (x + y) % 2, (x, y) => y % 2, (x) => x % 3, (x, y) => (x + y) % 3,
+ (x, y) => (Math.floor(x / 3) + Math.floor(y / 2)) % 2, (x, y) => ((x * y) % 2) + ((x * y) % 3),
+ (x, y) => (((x * y) % 2) + ((x * y) % 3)) % 2, (x, y) => (((x + y) % 2) + ((x * y) % 3)) % 2,
+];
+function qrCode(text, only) {
+ const bytes = new TextEncoder().encode(text);
+ let version = 0;
+ let room = 0;
+ let total = 0;
+ do {
+  if (++version > 10) throw new Error('too long for a QR code');
+  const aligned = version > 1 ? Math.floor(version / 7) + 2 : 0;
+  const free = (16 * version + 128) * version + 64 - (aligned ? (25 * aligned - 10) * aligned - 55 : 0) - (version > 6 ? 36 : 0);
+  total = Math.floor(free / 8);
+  room = total - PER_BLOCK[version - 1] * BLOCKS[version - 1];
+ } while (bytes.length + (version > 9 ? 3 : 2) > room);
+ const bits = [];
+ const add = (value, length) => {
+  for (let i = length - 1; i >= 0; i--) bits.push((value >>> i) & 1);
+ };
+ add(4, 4);
+ add(bytes.length, version > 9 ? 16 : 8);
+ for (const b of bytes) add(b, 8);
+ add(0, Math.min(4, room * 8 - bits.length));
+ add(0, (8 - (bits.length % 8)) % 8);
+ for (let pad = 0xec; bits.length < room * 8; pad ^= 0xec ^ 0x11) add(pad, 8);
+ const data = Array.from({ length: room }, (_, i) => bits.slice(i * 8, i * 8 + 8).reduce((n, b) => n * 2 + b, 0));
+ const count = BLOCKS[version - 1];
+ const check = PER_BLOCK[version - 1];
+ const short = Math.floor(total / count) - check;
+ const shorts = count - (total % count);
+ const blocks = [];
+ for (let i = 0, at = 0; i < count; i++) {
+  const size = short + (i < shorts ? 0 : 1);
+  const part = data.slice(at, (at += size));
+  blocks.push({ part, ecc: checkBytes(part, check) });
+ }
+ const stream = [];
+ for (let i = 0; i <= short; i++) for (const b of blocks) if (i < b.part.length) stream.push(b.part[i]);
+ for (let i = 0; i < check; i++) for (const b of blocks) stream.push(b.ecc[i]);
+ const size = version * 4 + 17;
+ const grid = Array.from({ length: size }, () => Array(size).fill(false));
+ const fixed = grid.map((row) => row.slice());
+ const set = (x, y, dark) => {
+  if (x < 0 || y < 0 || x >= size || y >= size) return;
+  grid[y][x] = Boolean(dark);
+  fixed[y][x] = true;
+ };
+ for (let i = 0; i < size; i++) {
+  set(6, i, i % 2 === 0);
+  set(i, 6, i % 2 === 0);
+ }
+ const square = (cx, cy, reach, dark) => {
+  for (let y = -reach; y <= reach; y++) for (let x = -reach; x <= reach; x++) set(cx + x, cy + y, dark(Math.max(Math.abs(x), Math.abs(y))));
+ };
+ for (const [x, y] of [[3, 3], [size - 4, 3], [3, size - 4]]) square(x, y, 4, (d) => d !== 2 && d !== 4);
+ if (version > 1) {
+  const n = Math.floor(version / 7) + 2;
+  const step = Math.ceil((version * 4 + 4) / (n * 2 - 2)) * 2;
+  const spots = [6, ...Array.from({ length: n - 1 }, (_, i) => size - 7 - step * (n - 2 - i))];
+  for (const x of spots) for (const y of spots) {
+   if ((x === 6 && y === 6) || (x === 6 && y === size - 7) || (y === 6 && x === size - 7)) continue;
+   square(x, y, 2, (d) => d !== 1);
+  }
+ }
+ const format = (mask) => {
+  let rest = mask;
+  for (let i = 0; i < 10; i++) rest = (rest << 1) ^ ((rest >>> 9) * 0x537);
+  const word = ((mask << 10) | rest) ^ 0x5412;
+  const bit = (i) => (word >>> i) & 1;
+  for (let i = 0; i < 6; i++) set(8, i, bit(i));
+  set(8, 7, bit(6));
+  set(8, 8, bit(7));
+  set(7, 8, bit(8));
+  for (let i = 9; i < 15; i++) set(14 - i, 8, bit(i));
+  for (let i = 0; i < 8; i++) set(size - 1 - i, 8, bit(i));
+  for (let i = 8; i < 15; i++) set(8, size - 15 + i, bit(i));
+  set(8, size - 8, true);
+ };
+ format(0);
+ if (version > 6) {
+  let rest = version;
+  for (let i = 0; i < 12; i++) rest = (rest << 1) ^ ((rest >>> 11) * 0x1f25);
+  const word = (version << 12) | rest;
+  for (let i = 0; i < 18; i++) {
+   const [a, b] = [size - 11 + (i % 3), Math.floor(i / 3)];
+   set(a, b, (word >>> i) & 1);
+   set(b, a, (word >>> i) & 1);
+  }
+ }
+ let at = 0;
+ for (let right = size - 1; right >= 1; right -= 2) {
+  if (right === 6) right = 5;
+  for (let v = 0; v < size; v++) {
+   for (const x of [right, right - 1]) {
+    const y = ((right + 1) & 2) === 0 ? size - 1 - v : v;
+    if (!fixed[y][x] && at < stream.length * 8) {
+     grid[y][x] = Boolean((stream[at >>> 3] >>> (7 - (at & 7))) & 1);
+     at++;
+    }
+   }
+  }
+ }
+ const flip = (mask) => {
+  for (let y = 0; y < size; y++) for (let x = 0; x < size; x++) if (!fixed[y][x] && MASKS[mask](x, y) === 0) grid[y][x] = !grid[y][x];
+ };
+ let best = [Infinity, 0];
+ for (const mask of only === undefined ? MASKS.keys() : [only]) {
+  flip(mask);
+  format(mask);
+  best = [[ugly(grid), mask], best].reduce((a, b) => (b[0] <= a[0] ? b : a));
+  flip(mask);
+ }
+ flip(best[1]);
+ format(best[1]);
+ return grid;
+}
+function ugly(grid) {
+ const size = grid.length;
+ let score = 0;
+ let dark = 0;
+ for (const rows of [grid, grid.map((_, x) => grid.map((row) => row[x]))]) {
+  for (const row of rows) {
+   const line = row.map((d) => (d ? '1' : '0')).join('');
+   for (const run of line.match(/1{5,}|0{5,}/g) ?? []) score += run.length - 2;
+   const wide = `0000${line}0000`;
+   for (let i = 0; i + 11 <= wide.length; i++) {
+    const part = wide.slice(i, i + 11);
+    if (part === '00001011101' || part === '10111010000') score += 40;
+   }
+  }
+ }
+ for (let y = 0; y < size; y++) {
+  for (let x = 0; x < size; x++) {
+   if (grid[y][x]) dark++;
+   if (x && y && grid[y][x] === grid[y][x - 1] && grid[y][x] === grid[y - 1][x] && grid[y][x] === grid[y - 1][x - 1]) score += 3;
+  }
+ }
+ return score + Math.max(0, Math.ceil(Math.abs(dark * 20 - size * size * 10) / (size * size)) - 1) * 10;
 }
 
 const $ = (id) => document.getElementById(id);
 const SELF = `<!doctype html>\n${document.documentElement.outerHTML}`;
-const KEY = 'doge-browser-sources';
-let sources = structuredClone(DEFAULTS);
-try {
- sources = { ...sources, ...JSON.parse(localStorage.getItem(KEY) ?? '{}') };
-} catch {
+const PUBLIC = 'https://doginals.lol/browser';
+const ICONS = {
+ back: 'M15 5l-7 7 7 7', forward: 'M9 5l7 7-7 7', reload: 'M20 11a8 8 0 1 0-2.3 6.3M20 5v6h-6', stop: 'M6 6l12 12M18 6L6 18', plus: 'M12 5v14M5 12h14',
+ star: 'M12 3.6l2.6 5.3 5.8.8-4.2 4.1 1 5.8-5.2-2.7-5.2 2.7 1-5.8L3.6 9.7l5.8-.8z', more: 'M12 5.5v.01M12 12v.01M12 18.5v.01',
+ lock: 'M6 11h12v9H6zM8.5 11V8a3.5 3.5 0 0 1 7 0v3', warn: 'M12 4l9 16H3zM12 10v4M12 17v.01', globe: 'M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18M3 12h18M12 3c3 3 3 15 0 18M12 3c-3 3-3 15 0 18',
+ clock: 'M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18M12 7v5l3 2', full: 'M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5', shrink: 'M9 4v5H4M15 4v5h5M9 20v-5H4M15 20v-5h5',
+ share: 'M12 15V4M8 8l4-4 4 4M5 13v7h14v-7', coin: 'M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18M9.5 8h2.7a4 4 0 0 1 0 8H9.5zM8 12h4', save: 'M12 4v11M8 11l4 4 4-4M5 20h14',
+ print: 'M7 9V4h10v5M7 17H4V9h16v8h-3M7 14h10v6H7z', code: 'M8 7l-5 5 5 5M16 7l5 5-5 5', folder: 'M3 6h6l2 2h10v11H3z', gear: 'M12 8.5a3.5 3.5 0 1 0 0 7 3.5 3.5 0 0 0 0-7M12 3v3M12 18v3M3 12h3M18 12h3M5.6 5.6l2.1 2.1M16.3 16.3l2.1 2.1M18.4 5.6l-2.1 2.1M7.7 16.3l-2.1 2.1',
+ pages: 'M7 3h8l4 4v14H7zM15 3v4h4', up: 'M12 20V8M7 12l5-5 5 5M5 4h14', copy: 'M9 9h11v11H9zM5 15H4V4h11v1', undo: 'M4 9h10a6 6 0 0 1 0 12h-3M8 5L4 9l4 4',
+};
+const NS = 'http://www.w3.org/2000/svg';
+function icon(name) {
+ const svg = document.createElementNS(NS, 'svg');
+ const path = document.createElementNS(NS, 'path');
+ svg.setAttribute('viewBox', '0 0 24 24');
+ svg.setAttribute('class', 'i');
+ svg.setAttribute('aria-hidden', 'true');
+ path.setAttribute('d', ICONS[name]);
+ svg.append(path);
+ return svg;
 }
-let reader = makeReader(sources, (...a) => fetch(...a));
-function fillSources() {
- for (const kind of ['index', 'tx', 'next', 'content']) $(`ask-${kind}`).value = sources[kind].join('\n');
+function el(what, ...inside) {
+ const [tag, ...classes] = what.split('.');
+ const e = document.createElement(tag);
+ if (classes.length) e.className = classes.join(' ');
+ if (tag === 'button') e.type = 'button';
+ e.append(...inside.filter(Boolean));
+ return e;
 }
-function applySources(next) {
- sources = next;
- reader = makeReader(sources, (...a) => fetch(...a));
+const button = (what, run, ...inside) => Object.assign(el(`button${what}`, ...inside), { onclick: run });
+for (const b of document.querySelectorAll('[data-icon]')) b.append(icon(b.dataset.icon));
+const disk = (() => {
  try {
-  localStorage.setItem(KEY, JSON.stringify(sources));
+  localStorage.setItem('doge-browser', '1');
+  return localStorage;
  } catch {
+  return null;
  }
- fillSources();
- $('ask-note').textContent = 'Saved.';
- void go();
+})();
+const memory = (() => {
+ if (!disk && performance.getEntriesByType('navigation')[0]?.type !== 'reload') window.name = '';
+ try {
+  return JSON.parse(window.name) ?? {};
+ } catch {
+  return {};
+ }
+})();
+const store = {
+ get(key, otherwise) {
+  try {
+   return JSON.parse(disk ? disk.getItem(`doge-browser ${key}`) : (memory[key] ?? null)) ?? otherwise;
+  } catch {
+   return otherwise;
+  }
+ },
+ set(key, value) {
+  const text = JSON.stringify(value);
+  try {
+   if (disk) disk.setItem(`doge-browser ${key}`, text);
+   else {
+    memory[key] = text;
+    window.name = JSON.stringify(memory);
+   }
+  } catch {
+   toast('This browser has no room left to remember that.');
+  }
+ },
+ keys: () => (disk ? Object.keys(disk).filter((k) => k.startsWith('doge-browser ')).map((k) => k.slice(13)) : Object.keys(memory)),
+ drop(key) {
+  if (disk) disk.removeItem(`doge-browser ${key}`);
+  else {
+   delete memory[key];
+   window.name = JSON.stringify(memory);
+  }
+ },
+};
+let settings = { theme: '', start: '', history: true, tabs: true, ...store.get('settings', {}) };
+let favorites = store.get('favorites', []);
+let visited = store.get('history', []);
+const keepSettings = () => {
+ store.set('settings', settings);
+ document.documentElement.dataset.theme = settings.theme;
+};
+document.documentElement.dataset.theme = settings.theme;
+const shelf = (() => {
+ let db;
+ try {
+  db = new Promise((done, fail) => {
+   const open = indexedDB.open('doge-browser', 1);
+   open.onupgradeneeded = () => open.result.createObjectStore('tx');
+   open.onsuccess = () => done(open.result);
+   open.onerror = () => fail(open.error);
+  });
+  db.catch(() => undefined);
+ } catch {
+  return null;
+ }
+ const act = async (mode, run) => {
+  const s = (await db).transaction('tx', mode).objectStore('tx');
+  return new Promise((done, fail) => {
+   const r = run(s);
+   r.onsuccess = () => done(r.result);
+   r.onerror = () => fail(r.error);
+  });
+ };
+ return { get: (id) => act('readonly', (s) => s.get(id)), put: (id, hex) => void act('readwrite', (s) => s.put(hex, id)).catch(() => undefined), clear: () => act('readwrite', (s) => s.clear()) };
+})();
+const sources = { ...structuredClone(DEFAULTS), ...store.get('sources', {}) };
+let reader = makeReader(sources, (...a) => fetch(...a), shelf);
+document.head.append(Object.assign(document.createElement('meta'), {
+ httpEquiv: 'Content-Security-Policy',
+ content: `frame-src blob: data: ${sources.content.map((u) => u.replace(/\{id\}.*$/, '')).join(' ')}; object-src 'none'; form-action 'none'; base-uri 'none'`,
+}));
+const tabs = [];
+const closed = [];
+let active = null;
+const step = (tab = active) => tab.stack[tab.at];
+const PAGE_NAMES = { home: 'New tab', history: 'History', settings: 'Settings', source: 'Page source', disk: 'Your files' };
+const nameOf = (tab) => tab.title || step(tab).to || PAGE_NAMES[step(tab).page];
+function newTab(to = settings.start, { show = true } = {}) {
+ const tab = { stack: [to ? { to } : { page: 'home' }], at: 0, box: el('div.view'), turn: 0, proof: [], state: 'none', title: '', icon: '' };
+ tab.box.hidden = true;
+ tabs.splice(active ? tabs.indexOf(active) + 1 : tabs.length, 0, tab);
+ $('stage').append(tab.box);
+ if (show) select(tab);
+ else drawTabs();
+ return tab;
 }
-$('ask-save').onclick = () => {
- const next = {};
- for (const [kind, hole] of [['index', '{name}'], ['tx', '{txid}'], ['next', '{txid}'], ['content', '{id}']]) {
-  next[kind] = $(`ask-${kind}`).value.split('\n').map((l) => l.trim()).filter(Boolean);
-  const bad = next[kind].find((l) => !/^https?:\/\/[^\s"'<>;]+$/.test(l) || !l.includes(hole));
-  if (bad || !next[kind].length) {
-   $('ask-note').textContent = `Each line needs to be a web address with ${hole} in it.`;
-   return;
+function select(tab) {
+ if (active) active.box.hidden = true;
+ active = tab;
+ tab.box.hidden = false;
+ if (!tab.turn) void load(tab);
+ putHash(false);
+ drawBar();
+ if (step().page === 'home' && matchMedia('(min-width:641px)').matches) $('address').focus();
+}
+function closeTab(tab) {
+ const i = tabs.indexOf(tab);
+ if (step(tab).to) closed.push(step(tab).to);
+ tab.turn = -1;
+ tab.box.remove();
+ tabs.splice(i, 1);
+ if (tab !== active) return drawTabs();
+ active = null;
+ if (tabs.length) select(tabs[Math.min(i, tabs.length - 1)]);
+ else newTab('');
+}
+const reopen = () => closed.length && newTab(closed.pop());
+function go(tab, next, { push = true } = {}) {
+ tab.stack.length = tab.at + 1;
+ if (JSON.stringify(step(tab)) !== JSON.stringify(next)) tab.at = tab.stack.push(next) - 1;
+ if (tab === active) putHash(push);
+ void load(tab);
+}
+function move(tab, by) {
+ if (!tab.stack[tab.at + by]) return;
+ tab.at += by;
+ putHash(false);
+ void load(tab);
+}
+const hashOf = (tab) => (step(tab).to ? encodeURI(step(tab).to).replaceAll('#', '%23').replaceAll('?', '%3F') : '');
+const readHash = () => {
+ try {
+  return decodeURIComponent(location.hash.slice(1));
+ } catch {
+  return location.hash.slice(1);
+ }
+};
+function putHash(push) {
+ if (readHash() === (step().to ?? '')) return;
+ if (push) location.hash = hashOf(active);
+ else {
+  try {
+   history.replaceState(null, '', `#${hashOf(active)}`);
+  } catch {
+   location.hash = hashOf(active);
   }
  }
- applySources(next);
-};
-$('ask-reset').onclick = () => applySources(structuredClone(DEFAULTS));
-const el = (tag, text, className) => Object.assign(document.createElement(tag), { textContent: text ?? '', className: className ?? '' });
-function show(node) {
- $('stage').replaceChildren(node);
 }
-function message(title, ...rest) {
- const box = el('div', '', 'message');
- box.append(el('h1', title), ...rest.map((r) => (typeof r === 'string' ? el('p', r) : r)));
- show(box);
+addEventListener('hashchange', () => {
+ const to = readHash();
+ if (to === (step().to ?? '')) return;
+ for (const by of [-1, 1]) if ((active.stack[active.at + by]?.to ?? '') === to && active.stack[active.at + by]) return move(active, by);
+ go(active, to ? { to } : { page: 'home' }, { push: false });
+});
+function mark(tab, size = '') {
+ if (tab.icon) return Object.assign(el('img.fav'), { src: tab.icon, alt: '' });
+ if (size) return el('span.letter', [...String(nameOf(tab)).replace(/^@/, '')][0]?.toUpperCase() ?? 'Ð');
+ const i = icon(step(tab).to ? 'globe' : 'star');
+ i.classList.add('fav');
+ return i;
 }
-function frame(html, name) {
+function drawTabs() {
+ $('tabs').hidden = tabs.length < 2;
+ $('count').firstElementChild.textContent = tabs.length;
+ $('tabs').replaceChildren(...tabs.map((tab) => {
+  const pick = button('', () => select(tab), mark(tab), el('span', nameOf(tab)));
+  pick.setAttribute('role', 'tab');
+  pick.setAttribute('aria-selected', String(tab === active));
+  const x = button('.x', () => closeTab(tab), icon('stop'));
+  x.setAttribute('aria-label', `Close ${nameOf(tab)}`);
+  const t = el(tab === active ? 'div.tab.on' : 'div.tab', pick, x);
+  t.onauxclick = (e) => e.button === 1 && closeTab(tab);
+  return t;
+ }));
+ $('tabs').querySelector('.on')?.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+ if (settings.tabs) store.set('tabs', { open: tabs.map((t) => step(t).to ?? ''), at: tabs.indexOf(active) });
+}
+const SHIELD = { good: ['lock', 'Checked against the chain'], part: ['lock', 'Partly checked'], wrong: ['warn', 'Stopped'], none: ['globe', 'Nothing to check'] };
+function drawBar() {
+ const { to } = step();
+ if (document.activeElement !== $('address') || to) $('address').value = to ?? '';
+ $('back').disabled = !active.at;
+ $('forward').disabled = active.at === active.stack.length - 1;
+ $('reload').replaceChildren(icon(active.busy ? 'stop' : 'reload'));
+ $('reload').setAttribute('aria-label', active.busy ? 'Stop' : 'Reload');
+ const [sign, words] = SHIELD[active.state];
+ $('shield').className = `tool ${active.state}`;
+ $('shield').replaceChildren(icon(sign), active.state === 'wrong' ? words : '');
+ $('shield').title = words;
+ $('shield').setAttribute('aria-label', `${words}. Show how.`);
+ const loved = favorites.some((f) => f.to === to);
+ $('star').hidden = !to;
+ $('star').classList.toggle('on', loved);
+ $('star').setAttribute('aria-label', loved ? 'Remove from favorites' : 'Add to favorites');
+ const bar = $('load');
+ if (active.busy) bar.className = 'on';
+ else if (bar.className === 'on') {
+  bar.className = 'done';
+  setTimeout(() => bar.className === 'done' && (bar.className = ''), 500);
+ }
+ const { note } = active;
+ $('note').hidden = !note;
+ if (note) {
+  $('note').className = note.bad ? 'bad' : '';
+  $('note').replaceChildren(el('p', note.text), button('.btn', () => {
+   active.note = null;
+   note.then?.();
+   drawBar();
+  }, 'OK'));
+ }
+ document.title = to ? (active.title ? `${active.title} · ${to}` : to) : active.title || 'Doge browser';
+ drawTabs();
+}
+function show(tab, node) {
+ tab.frame = node.tagName === 'IFRAME' ? node : null;
+ tab.waiting = false;
+ tab.box.replaceChildren(node);
+ tab.box.scrollTop = 0;
+}
+const message = (tab, title, ...rest) => show(tab, el('div.page.message', el('h1', title), ...rest.map((r) => (typeof r === 'string' ? el('p', r) : r))));
+function frame(html, name, zoom = 1) {
  const f = document.createElement('iframe');
- f.setAttribute('sandbox', 'allow-scripts allow-popups allow-popups-to-escape-sandbox');
+ f.setAttribute('sandbox', 'allow-scripts allow-forms allow-modals allow-downloads allow-pointer-lock');
+ f.setAttribute('allow', 'autoplay; fullscreen; gamepad; clipboard-write');
  f.referrerPolicy = 'no-referrer';
  f.title = name;
+ if (zoom !== 1) f.style.zoom = zoom;
  f.srcdoc = html;
- $('care').hidden = false;
- show(f);
+ return f;
 }
-function plainPage(file) {
- const url = URL.createObjectURL(new Blob([file.bytes], { type: file.type.split(';')[0] }));
- const kind = file.type.split('/')[0];
+function save(bytes, type, name) {
+ const url = URL.createObjectURL(new Blob([bytes], { type }));
+ Object.assign(document.createElement('a'), { href: url, download: name }).click();
+ setTimeout(() => URL.revokeObjectURL(url), 1000);
+}
+const isPage = (type) => /html|svg/i.test(type);
+function plain(file) {
+ const type = file.type.split(';')[0];
+ const [kind] = type.split('/');
+ const url = URL.createObjectURL(new Blob([file.bytes], { type }));
  if (kind === 'image' || kind === 'video' || kind === 'audio') {
-  const media = document.createElement(kind === 'image' ? 'img' : kind);
-  media.src = url;
-  media.controls = true;
-  media.className = 'media';
-  if (/pixel|png|gif|webp/i.test(file.type)) media.style.imageRendering = 'auto';
-  return show(media);
+  return Object.assign(el(`${kind === 'image' ? 'img' : kind}.media`), { src: url, controls: true, loop: kind === 'video', alt: 'The inscription' });
  }
- if (kind === 'text' || /json/i.test(file.type)) return show(el('pre', new TextDecoder().decode(file.bytes)));
- const a = el('a', 'Save the file');
- a.href = url;
- a.download = 'file';
- message('This page is a file your browser can’t show', a);
+ if (type === 'application/pdf') return Object.assign(document.createElement('iframe'), { src: url, title: 'PDF' });
+ if (kind === 'text' || /json|javascript/i.test(type)) {
+  let text = new TextDecoder().decode(file.bytes);
+  try {
+   if (/json/i.test(type) || /^\s*[{[]/.test(text)) text = JSON.stringify(JSON.parse(text), null, 2);
+  } catch {
+  }
+  return el('pre', text);
+ }
+ return el('div.page.message', el('h1', 'This is a file, not a page'), el('p', `${type || 'Unknown kind'}, ${file.bytes.length.toLocaleString()} bytes.`), button('.btn.main', () => save(file.bytes, type, file.id), 'Save the file'));
 }
-const MARK = { true: ['✓', 'Proved'], null: ['–', 'Not checked'], false: ['✕', 'Wrong'] };
+const SIGNS = { true: ['✓', 'Proved'], null: ['–', 'Not checked'], false: ['✕', 'Wrong'] };
 function filesLine(files) {
  const count = (state) => files.filter((f) => f.checked === state).length;
  const [all, wrong, start] = [count('all'), count('wrong'), count('start')];
- if (wrong) return [false, 'A file does not match the chain. The host sent something else.'];
- if (all === files.length) return [true, `${all === 1 ? 'The file on this page is' : `All ${all} files on this page are`} exactly what the chain holds.`];
+ if (count('disk')) return { ok: null, text: 'These files are on your own device. Nothing is on the chain yet.' };
+ if (wrong) return { ok: false, text: 'A file does not match the chain. The host sent something else.' };
+ if (all === files.length) return { ok: true, text: `${all === 1 ? 'The file on this page is' : `All ${all} files on this page are`} exactly what the chain holds.` };
  const rest = files.length - all;
  const why = start === rest ? 'too big for one transaction, so only the start is checked so far' : 'not checked against the chain';
- return [null, `${all ? `${all} of ${files.length} files are proved. ` : ''}${rest === 1 ? 'One file is' : `${rest} files are`} ${why}.`];
+ return { ok: null, text: `${all ? `${all} of ${files.length} files are proved. ` : ''}${rest === 1 ? 'One file is' : `${rest} files are`} ${why}.` };
 }
-function report(result, used, usesHost) {
- const list = $('proof');
- list.replaceChildren();
- const states = [];
- const line = (ok, text) => {
-  const li = el('li', '', `is-${ok}`);
-  const mark = el('span', MARK[ok][0], 'mark');
-  mark.setAttribute('aria-label', MARK[ok][1]);
-  li.append(mark, el('span', text));
-  list.append(li);
-  states.push(ok);
- };
- for (const { name, lines } of result.proofs ?? []) {
-  if (result.proofs.length > 1) list.append(el('li', name, 'who'));
-  for (const l of lines) line(l.ok, l.text);
+function report(tab) {
+ const { result, used, usesHost } = tab;
+ if (!result) return;
+ const lines = [];
+ for (const { name, lines: proof } of result.proofs ?? []) {
+  if (result.proofs.length > 1) lines.push({ who: name });
+  lines.push(...proof);
  }
+ if (result.record?.pending) lines.push({ ok: null, text: 'This name was taken minutes ago. For about half an hour somebody who paid for it earlier can still win it.' });
  const files = [...used.values()];
- if (files.length) line(...filesLine(files));
- if (usesHost) line(null, 'This page loads more inscriptions by itself. Those come from the content host and are not checked.');
+ if (files.length) lines.push(filesLine(files));
+ if (usesHost) lines.push({ ok: null, text: 'This page loads more by itself while it runs. That part comes from the content host and is not checked.' });
+ const states = lines.filter((l) => !l.who).map((l) => l.ok);
  const hosts = [...new Set((result.said ?? []).map((s) => s.from))];
- if (hosts.length > 1) line(true, `${hosts.length} indexes agree: ${hosts.join(', ')}.`);
+ if (hosts.length > 1) lines.push({ ok: true, text: `${hosts.length} indexes agree: ${hosts.join(', ')}.` });
  else if (hosts.length) {
-  line(null, `Only one index was asked: ${hosts[0]}. It can’t forge the holder’s signature, but it could hide an earlier claim of this name or a newer record. Add an index run by somebody else to catch that.`);
+  lines.push({ ok: null, text: `Only one index was asked: ${hosts[0]}. It can’t forge the holder’s signature, but it could hide an earlier claim of this name or a newer record. In Settings you can add an index run by somebody else to catch that.` });
  }
- const wrong = states.includes(false);
- const badge = $('badge');
- badge.className = wrong ? 'wrong' : states.slice(0, hosts.length === 1 ? -1 : undefined).every((s) => s === true) ? 'good' : 'part';
- badge.textContent = { wrong: 'Stopped', good: hosts.length === 1 ? 'Checked, one index asked' : 'Checked', part: 'Partly checked' }[badge.className];
- badge.hidden = !states.length;
+ tab.proof = lines;
+ tab.state = !lines.length ? 'none' : states.includes(false) ? 'wrong' : states.length && states.every((s) => s === true) ? 'good' : 'part';
+ if (tab === active) {
+  drawBar();
+  if ($('sheet').dataset.kind === 'shield') openSheet('shield');
+ }
 }
-let turn = 0;
-let chosen = 0;
-async function go() {
- const mine = ++turn;
- let typed = location.hash.slice(1);
+const HELLO = ['Such loading', 'Very chain', 'Much fetch', 'So decentral'];
+async function load(tab, { choose = 0 } = {}) {
+ const mine = (tab.turn = Math.abs(tab.turn) + 1);
+ const now = () => tab.turn === mine;
+ const here = step(tab);
+ Object.assign(tab, { busy: true, note: null, proof: [], state: 'none', result: null, used: new Map(), usesHost: false, pages: [], page: null, here: null, title: '', icon: '' });
+ if (tab === active) drawBar();
+ const wait = setTimeout(() => {
+  if (!now() || tab.box.firstChild) return;
+  message(tab, `${HELLO[mine % HELLO.length]}…`);
+  tab.waiting = true;
+ }, 400);
  try {
-  typed = decodeURIComponent(typed);
- } catch {
- }
- $('address').value = typed;
- $('badge').hidden = true;
- $('care').hidden = true;
- $('via').textContent = '';
- $('twin').textContent = '';
- $('proof').replaceChildren();
- $('home').hidden = Boolean(typed);
- $('stage').hidden = !typed;
- document.title = typed || 'Doge browser';
- if (!typed) return;
- const address = parseAddress(typed);
- if (!address) return message('That is not a Doge name', 'A name has a dot in it, like wizard.dog.');
- message(`Opening ${address.name}…`);
- try {
-  const result = await openAddress(address, reader, chosen);
-  if (mine !== turn) return;
-  if (result.kind === 'disagree') return askWhich(result);
-  if (result.twins.length) {
-   $('twin').textContent = `Careful: ${result.twins.length === 1 ? 'another name looks' : `${result.twins.length} other names look`} exactly like ${result.name} and may belong to somebody else. Copy the name from a place you trust.`;
-  }
-  if (result.wrong) {
-   report(result, new Map());
-   $('panel').open = true;
-   return message('Stopped: this does not add up', 'What the index said about this name does not match the chain, so its site is not shown. The list says what was wrong.');
-  }
-  await draw(address, result, mine);
+  if (here.page) await ownPage(tab, here, now);
+  else await visit(tab, here, now, choose);
  } catch (e) {
-  if (mine === turn) message('That did not open', e.message);
+  if (now()) message(tab, 'That did not open', e.message, button('.btn.main', () => load(tab), 'Try again'));
  }
+ clearTimeout(wait);
+ if (!now()) return;
+ tab.busy = false;
+ if (here.to) remember(tab, here.to);
+ if (tab === active) drawBar();
+ else drawTabs();
+ void proveRest(tab, now);
 }
-function askWhich({ name, said }) {
- const picks = said.map((s, i) => {
-  const b = el('button', `Open what ${s.from} says`);
-  b.onclick = () => {
-   chosen = i + 1;
-   void go().finally(() => (chosen = 0));
-  };
-  const box = el('div', '', 'pick');
-  box.append(el('strong', s.from), el('p', s.record ? `Held by ${s.record.owner}, claimed in ${s.record.claim.slice(0, 12)}…` : 'Says nobody holds it.'), b);
-  return box;
- });
- message(`The indexes disagree about ${name}`, 'One of them is behind, or is hiding something. The earliest valid claim is the real one.', ...picks);
+function stop(tab) {
+ tab.turn++;
+ tab.busy = false;
+ if (!tab.box.firstChild || tab.waiting) message(tab, 'Stopped', button('.btn.main', () => load(tab), 'Try again'));
+ drawBar();
 }
-async function draw(address, result, mine) {
- const used = new Map();
- if (result.from && result.from !== result.name) $('via').textContent = `The site belongs to ${result.from}`;
+async function visit(tab, { to }, now, choose) {
+ const address = parseAddress(to);
+ if (!address) {
+  return message(tab, 'That is not a Doge name', 'A name has a dot in it, like wizard.dog, or starts with @. You can also paste the id of an inscription.');
+ }
+ tab.here = address;
+ const result = await openAddress(address, reader, choose);
+ if (!now()) return;
+ tab.result = result;
+ if (result.kind === 'disagree') return askWhich(tab, result);
+ if (result.twins.length) {
+  tab.note = { bad: true, text: `Careful: ${result.twins.length === 1 ? 'another name looks' : `${result.twins.length} other names look`} exactly like ${result.name} and may belong to somebody else. Copy the name from a place you trust.` };
+ }
+ if (result.wrong) {
+  report(tab);
+  return message(tab, 'Stopped: this does not add up', 'What the index said about this name does not match the chain, so its site is not shown.', button('.btn.main', () => openSheet('shield'), 'See what was wrong'));
+ }
+ await draw(tab, address, now);
+}
+function askWhich(tab, { name, said }) {
+ message(tab, `The indexes disagree about ${name}`, 'One of them is behind, or is hiding something. The earliest valid claim is the real one.', ...said.map((s, i) => el('div.drop', el('b', s.from), el('p.soft', s.record ? `Held by ${s.record.owner}, claimed in ${s.record.claim.slice(0, 12)}…` : 'Says nobody holds it.'), button('.btn', () => load(tab, { choose: i + 1 }), `Open what ${s.from} says`))));
+}
+const outside = (url, text) => Object.assign(el('a', text ?? url), { href: url, target: '_blank', rel: 'noopener noreferrer' });
+async function draw(tab, address, now) {
+ const { result } = tab;
+ if (result.from && result.from !== result.name) tab.via = result.from;
+ else tab.via = '';
  if (result.kind === 'unregistered') {
-  report(result, used);
-  return message(`Nobody holds ${result.name}`, 'It is free to claim.');
+  report(tab);
+  const website = !isHandle(result.name) && /\.(com|org|net|io|co|gov|edu|xyz|info|app|dev|lol|uk|de|fr)$/i.test(result.name);
+  return message(tab, `Nobody holds ${result.name}`, 'It is free to claim.', website && el('p', 'Looking for the ordinary website? ', outside(`https://${result.name}${address.path}`)));
  }
  if (result.kind === 'link') {
-  report(result, used);
-  const a = el('a', `Continue to ${result.url}`);
-  a.href = result.url;
-  a.target = '_blank';
-  a.rel = 'noopener noreferrer';
-  return message(`${result.name} points to an ordinary website`, 'That site is not on the chain, so nothing on it can be checked here.', a);
+  report(tab);
+  return message(tab, `${result.name} points to an ordinary website`, 'That site is not on the chain, so nothing on it can be checked here.', el('p', outside(result.url, `Continue to ${result.url}`)));
  }
  if (result.kind === 'profile') {
-  report(result, used);
-  const { records: r } = result;
-  return message(result.name, r.content || 'This name has no site yet.', `Held by ${r.owner}`);
+  report(tab);
+  return show(tab, await profile(tab));
  }
- const id = result.id;
- if (!id) {
-  report(result, used);
-  return message('This site has no such page', address.path);
+ if (!result.id) {
+  report(tab);
+  return message(tab, 'This site has no such page', address.path, button('.btn.main', () => go(tab, { to: result.name }), 'Go to its front page'));
  }
- const file = await reader.file(id);
- used.set(id, file);
- let usesHost = false;
- let paint = () => plainPage(file);
- if (/html/i.test(file.type)) {
-  const page = await packPage(new TextDecoder().decode(file.bytes), address.path, {
-   fileAt: await siteFiles(result.site, reader),
-   reader,
-   contentHost: sources.content[0],
-   used,
-   parse: (html) => new DOMParser().parseFromString(html, 'text/html'),
-  });
-  usesHost = page.usesHost;
-  paint = () => frame(page.html, address.name);
- }
- if (mine !== turn) return;
- report(result, used, usesHost);
- paint();
- for (const [big, f] of used) {
+ const file = await reader.file(result.id);
+ tab.used.set(result.id, file);
+ const { fileAt, pages } = await siteFiles(result.site, reader);
+ tab.pages = pages;
+ const node = isPage(file.type) ? await framed(tab, file, address, { fileAt, reader }) : plain(file);
+ if (!now()) return;
+ report(tab);
+ show(tab, node);
+ if (tab.frame && !store.get('warned')) tab.note ??= { text: 'Sites here are made by whoever holds the name, not by this browser. Never type wallet words, keys or passwords into one.', then: () => store.set('warned', true) };
+}
+const savedKey = (tab) => {
+ const r = tab.result?.record;
+ return `site ${tab.here.id ?? `${tab.here.name} ${r?.claim ?? ''} ${r?.owner ?? ''}`}`;
+};
+async function framed(tab, file, address, { fileAt, reader: from }) {
+ let html = new TextDecoder().decode(file.bytes);
+ if (/svg/i.test(file.type)) html = `<!doctype html><style>html,body{margin:0;height:100%}body>svg{display:block;width:100%;height:100%}</style>${html.replace(/^[\s\S]*?(?=<svg)/i, '')}`;
+ const page = await packPage(html, address, {
+  fileAt,
+  reader: from,
+  contentHost: sources.content[0],
+  used: tab.used,
+  parse: (h) => new DOMParser().parseFromString(h, 'text/html'),
+  saved: step(tab).to ? store.get(savedKey(tab), {}) : (step(tab).site?.saved ?? {}),
+ });
+ Object.assign(tab, { page, source: html, title: page.title, icon: page.icon });
+ return frame(page.html, page.title || address.name || 'Inscription', store.get('zoom', {})[address.name ?? address.id] ?? 1);
+}
+async function proveRest(tab, now) {
+ for (const [id, f] of tab.used) {
   if (f.checked !== 'start') continue;
-  const fine = await reader.proveWhole(big).catch(() => null);
-  if (mine !== turn) return;
+  const fine = await reader.proveWhole(id).catch(() => null);
+  if (!now()) return;
   if (fine === null) continue;
-  report(result, used, usesHost);
-  if (!fine) {
-   $('panel').open = true;
-   return message('Stopped: a file does not match the chain', 'The host sent a different file from the one inscribed, so this page was closed.');
-  }
+  report(tab);
+  if (!fine) return message(tab, 'Stopped: a file does not match the chain', 'The host sent a different file from the one inscribed, so this page was closed.');
  }
 }
-addEventListener('message', (e) => {
- const open = $('stage').querySelector('iframe');
- const at = parseAddress($('address').value);
- if (!open || e.source !== open.contentWindow || !at || typeof e.data?.dogeOpen !== 'string') return;
- location.hash = at.name + encodeURI(e.data.dogeOpen);
+async function profile(tab) {
+ const { result } = tab;
+ const r = result.record.records;
+ const box = el('div.page.message');
+ if (/^[0-9a-f]{64}i\d+$/.test(r.avatar ?? '')) {
+  const f = await reader.file(r.avatar).catch(() => null);
+  if (f && /^image\//.test(f.type)) {
+   tab.used.set(r.avatar, f);
+   const img = plain(f);
+   img.style = 'width:112px;height:112px;object-fit:cover;border-radius:24px;margin:0 0 16px;display:block';
+   box.append(img);
+   report(tab);
+  }
+ }
+ box.append(el('h1', result.name), el('p', r.content || 'This name has no site yet.'));
+ const facts = { Holder: result.record.owner, Lightning: r.lightning, Nostr: r.nostr, ...(r.txt && typeof r.txt === 'object' ? r.txt : {}) };
+ for (const [k, v] of Object.entries(facts)) if (typeof v === 'string' && v) box.append(el('div.fact', el('span', k), el('code', v)));
+ box.append(el('p'), button('.btn.main', () => openSheet('pay'), `Send DOGE to ${result.name}`));
+ return box;
+}
+function remember(tab, to) {
+ const known = favorites.find((f) => f.to === to);
+ const face = tab.icon.length < 8_000 ? tab.icon : '';
+ if (known && tab.title && (known.title !== tab.title || known.icon !== face)) {
+  Object.assign(known, { title: tab.title, icon: face });
+  store.set('favorites', favorites);
+ }
+ if (!settings.history || !tab.result || ['unregistered', 'disagree'].includes(tab.result.kind)) return;
+ visited = [{ to, title: tab.title, at: Date.now() }, ...visited.filter((v) => v.to !== to)].slice(0, 400);
+ store.set('history', visited);
+}
+const tile = ({ to, title, icon: face, about }) => button('.tile', (e) => (e.ctrlKey || e.metaKey ? newTab(to, { show: false }) : go(active, { to })), mark({ icon: face, title: to, stack: [{ to }], at: 0 }, 'big'), el('div', el('b', title || to), (about || title) && el('small', about || to)));
+const short = (list, many) => list.slice(0, many).map(tile);
+async function ownPage(tab, here, now) {
+ if (here.page === 'home') {
+  const places = el('div.tiles', tile({ to: 'wizard.dog', about: 'The first site on a name' }));
+  const page = el('div.page',
+   el('div.hero', shibe(), el('div', el('h1', 'The web, on Dogecoin'), el('p.soft', 'Type a Doge name, an @handle or an inscription id. Sites come from the chain and are checked here, on your device.'))),
+   favorites.length && el('h2', 'Favorites'), favorites.length && el('div.tiles', ...short(favorites, 24)),
+   el('h2', 'Places to visit'), places,
+   visited.length && el('h2', 'Recent'), visited.length && el('div.tiles', ...short(visited, 8)),
+   el('div.drop', el('p', el('b', 'Made a site?'), ' Drop its folder here to see it the way visitors will, before you inscribe anything. It never leaves your device.'), el('div.row', button('.btn', () => pickFiles(true), 'Choose a folder'), button('.btn', () => pickFiles(false), 'Choose a file'))),
+   el('h2', 'Yours to keep'),
+   el('p.soft', disk ? 'This whole browser is one file. Favorites and history stay on this device.' : 'This whole browser is one file. This copy can’t remember favorites after you close it. A copy on your own disk can.'),
+   el('div.row', button('.btn', () => save(SELF, 'text/html', 'doge-browser.html'), 'Keep a copy of this browser')));
+  show(tab, page);
+  void news(places, now);
+ } else if (here.page === 'history') {
+  show(tab, el('div.page', el('h1', 'History'), !visited.length && el('p.soft', 'Nothing yet.'),
+   el('ul.list', ...visited.map((v) => el('li', button('', () => go(tab, { to: v.to }), el('span', v.title || v.to), v.title && el('span.soft', v.to), el('time', new Date(v.at).toLocaleString([], { dateStyle: 'medium', timeStyle: 'short' })))))),
+   visited.length && el('p'), visited.length && button('.btn', () => {
+    store.set('history', (visited = []));
+    void load(tab);
+   }, 'Clear history')));
+ } else if (here.page === 'settings') show(tab, settingsPage(tab));
+ else if (here.page === 'source') show(tab, el('pre', here.text));
+ else if (here.page === 'disk') {
+  const site = here.site;
+  tab.here = { name: 'your-files', path: here.path };
+  tab.result = { said: [], proofs: [] };
+  tab.pages = site.pages;
+  const id = (await site.fileAt(here.path)) ?? (await site.fileAt('/404'));
+  if (!id) return message(tab, 'Your site has no such page', here.path, 'A site needs an index.html for its front page.');
+  const file = await site.reader.file(id);
+  tab.used.set(id, file);
+  const node = isPage(file.type) ? await framed(tab, file, tab.here, site) : plain(file);
+  if (!now()) return;
+  tab.title ||= 'Your files';
+  report(tab);
+  show(tab, node);
+ }
+}
+function shibe() {
+ const svg = document.createElementNS(NS, 'svg');
+ svg.setAttribute('viewBox', '0 0 100 100');
+ svg.setAttribute('aria-hidden', 'true');
+ for (const [d, fill] of [
+  ['M14 10 L40 25 L18 52Z M86 10 L60 25 L82 52Z', '#d9952f'], ['M19 18 L34 27 L21 42Z M81 18 L66 27 L79 42Z', '#7a4a1c'],
+  ['M50 20C25 20 12 38 12 58 12 80 30 92 50 92 70 92 88 80 88 58 88 38 75 20 50 20Z', '#e9ab44'],
+  ['M50 50C40 50 36 56 24 58 18 60 22 84 50 88 78 84 82 60 76 58 64 56 60 50 50 50Z M30 38a7 4 -15 1 0 12-2 7 4 -15 1 0-12 2Z M70 38a7 4 15 1 1-12-2 7 4 15 1 1 12 2Z', '#fdf3dc'],
+  ['M33 46a5 5.5 0 1 0 10 0 5 5.5 0 1 0-10 0Z M57 46a5 5.5 0 1 0 10 0 5 5.5 0 1 0-10 0Z M43 60C43 56 57 56 57 60 57 64 52 67 50 67 48 67 43 64 43 60Z', '#2a2015'],
+  ['M39 43.5a1.7 1.7 0 1 0 3.4 0 1.7 1.7 0 1 0-3.4 0Z M63 43.5a1.7 1.7 0 1 0 3.4 0 1.7 1.7 0 1 0-3.4 0Z', '#fff'],
+ ]) {
+  const p = document.createElementNS(NS, 'path');
+  p.setAttribute('d', d);
+  p.setAttribute('fill', fill);
+  svg.append(p);
+ }
+ const smile = document.createElementNS(NS, 'path');
+ for (const [k, v] of Object.entries({ d: 'M50 67v5M50 72c-3 6-11 6-14 1M50 72c3 6 11 6 14 1', fill: 'none', stroke: '#2a2015', 'stroke-width': 2.4, 'stroke-linecap': 'round' })) smile.setAttribute(k, v);
+ svg.append(smile);
+ return svg;
+}
+let fresh = null;
+async function news(places, now) {
+ try {
+  const said = await readNews(reader);
+  if (!said) return;
+  if (said.places.length && now()) places.replaceChildren(...said.places.map(tile));
+  if (said.browser && store.get('own') !== said.browser) {
+   const next = await reader.file(said.browser);
+   if (new TextDecoder().decode(next.bytes) === SELF) store.set('own', said.browser);
+   else if (next.checked === 'all' || (await reader.proveWhole(said.browser))) fresh = next;
+  }
+  if (fresh && now() && !store.get('later', []).includes(fresh.id)) {
+   active.note = { text: 'A newer version of this browser is on the chain. This one keeps working. You find the new one in the menu.', then: () => store.set('later', [...store.get('later', []), fresh.id]) };
+   drawBar();
+  }
+ } catch {
+ }
+}
+const ASK = {
+ index: ['Who holds a name', '{name}', 'Indexes, one per line. Two run by different people catch each other’s mistakes.'], handle: ['Who holds an @handle', '{name}', 'The same for @handles.'],
+ tx: ['Transactions', '{txid}', 'Any explorer works, because the id proves the bytes.'], next: ['What spent a transaction', '{txid}', 'This is how a big file is followed to its end.'],
+ live: ['Live facts for pages', '{path}', 'Some pages ask about the chain while they run, such as its height (/r/blockheight).'],
+ content: ['Files too big for one transaction', '{id}', 'Checked against the chain after they arrive.'],
+};
+function settingsPage(tab) {
+ const check = (key, text) => {
+  const box = Object.assign(el('input'), { type: 'checkbox', checked: settings[key], onchange: () => ((settings[key] = box.checked), keepSettings()) });
+  return el('label.check', box, text);
+ };
+ const theme = el('select', ...[['', 'Same as this device'], ['light', 'Light'], ['dark', 'Dark']].map(([value, text]) => Object.assign(el('option', text), { value })));
+ theme.value = settings.theme;
+ theme.onchange = () => ((settings.theme = theme.value), keepSettings());
+ const start = Object.assign(el('input.text'), { value: settings.start, placeholder: 'Leave empty for the start page' });
+ start.onchange = () => {
+  const at = parseAddress(start.value);
+  settings.start = at ? addressText(at) : '';
+  start.value = settings.start;
+  keepSettings();
+ };
+ const areas = Object.fromEntries(Object.keys(ASK).map((k) => [k, Object.assign(el('textarea'), { value: sources[k].join('\n'), rows: Math.min(4, sources[k].length + 1), spellcheck: false })]));
+ const said = el('span');
+ said.setAttribute('role', 'status');
+ const apply = (next) => {
+  store.set('sources', next);
+  location.reload();
+ };
+ return el('div.page', el('h1', 'Settings'), !disk && el('p.soft', 'This copy forgets everything when you close it. Keep a copy on your own disk to change that.'),
+  el('h2', 'Looks'), theme,
+  el('h2', 'New tabs open'), start,
+  el('h2', 'Memory'), check('history', 'Remember the sites I open'), check('tabs', 'Open my tabs again next time'),
+  el('p'), el('div.row',
+   button('.btn', () => (store.keys().filter((k) => k.startsWith('site ')).forEach(store.drop), toast('Gone. Sites start fresh.')), 'Forget what sites saved'),
+   button('.btn', () => (void shelf?.clear(), toast('Gone. Files are read from the chain again.')), 'Forget saved files'),
+   button('.btn', () => save(JSON.stringify({ favorites, settings, sources }, null, 2), 'application/json', 'doge-browser-backup.json'), 'Save a backup'),
+   button('.btn', async () => {
+    const [file] = await choose({ accept: '.json' });
+    try {
+     const b = JSON.parse(await file.text());
+     const fine = (Array.isArray(b.favorites) ? b.favorites : []).filter((f) => typeof f?.to === 'string' && parseAddress(f.to));
+     favorites = [...favorites, ...fine.filter((f) => !favorites.some((o) => o.to === f.to)).map((f) => ({ to: f.to, title: String(f.title ?? ''), icon: /^data:image\//.test(f.icon) ? f.icon : '' }))];
+     store.set('favorites', favorites);
+     toast(`${fine.length} favorites are back.`);
+    } catch {
+     toast('That is not a backup of this browser.');
+    }
+   }, 'Read a backup')),
+  el('h2', 'Where to ask'), el('p.soft', 'This browser takes nobody’s word for it, but it has to ask somebody. Add your own node, or an index run by somebody else.'),
+  ...Object.entries(ASK).flatMap(([k, [title, , why]]) => {
+   const l = el('label', el('b', title), el('div.soft', why));
+   areas[k].setAttribute('aria-label', title);
+   return [l, areas[k]];
+  }),
+  el('p'), el('div.row', button('.btn.main', () => {
+   const next = {};
+   for (const [k, [title, hole]] of Object.entries(ASK)) {
+    next[k] = areas[k].value.split('\n').map((l) => l.trim()).filter(Boolean);
+    if (!next[k].length || next[k].some((l) => !/^https?:\/\/[^\s"'<>;,]+$/.test(l) || !l.includes(hole))) {
+     said.textContent = `${title}: each line needs to be a web address with ${hole} in it.`;
+     return;
+    }
+   }
+   apply(next);
+  }, 'Save'), button('.btn', () => apply(DEFAULTS), 'Put back the defaults'), said));
+}
+function choose({ accept = '', folder = false } = {}) {
+ return new Promise((done) => {
+  const input = Object.assign(document.createElement('input'), { type: 'file', multiple: folder, accept, webkitdirectory: folder, onchange: () => done([...input.files]) });
+  input.click();
+ });
+}
+async function openFiles(list) {
+ const files = await Promise.all(list.filter((f) => !/(^|\/)(\.|node_modules\/)/.test(f.path)).slice(0, 2000).map(async ({ path, file }) => ({ path, bytes: new Uint8Array(await file.arrayBuffer()) })));
+ if (!files.length) return;
+ go(active, { page: 'disk', path: '/', site: localSite(files, reader), key: Date.now() });
+}
+const pickFiles = async (folder) => openFiles((await choose({ folder })).map((file) => ({ path: file.webkitRelativePath || file.name, file })));
+async function walk(entry, into = []) {
+ if (entry.isFile) into.push({ path: entry.fullPath.slice(1), file: await new Promise((a, b) => entry.file(a, b)) });
+ else {
+  const r = entry.createReader();
+  for (;;) {
+   const some = await new Promise((a, b) => r.readEntries(a, b));
+   if (!some.length) break;
+   for (const e of some) await walk(e, into);
+  }
+ }
+ return into;
+}
+addEventListener('dragover', (e) => (e.preventDefault(), active.box.classList.add('over')));
+addEventListener('dragleave', () => active.box.classList.remove('over'));
+addEventListener('drop', async (e) => {
+ e.preventDefault();
+ active.box.classList.remove('over');
+ const entries = [...e.dataTransfer.items].map((i) => i.webkitGetAsEntry?.()).filter(Boolean);
+ const files = [];
+ for (const entry of entries) await walk(entry, files);
+ void openFiles(files);
 });
-addEventListener('hashchange', () => void go());
+function toast(...inside) {
+ $('toast').replaceChildren(...inside);
+ $('toast').hidden = false;
+ clearTimeout(toast.timer);
+ toast.timer = setTimeout(() => ($('toast').hidden = true), 5000);
+}
+async function copy(text) {
+ try {
+  await navigator.clipboard.writeText(text);
+ } catch {
+  const t = Object.assign(el('textarea'), { value: text });
+  document.body.append(t);
+  t.select();
+  document.execCommand('copy');
+  t.remove();
+ }
+ toast('Copied');
+}
+function qr(text) {
+ const grid = qrCode(text);
+ const size = grid.length + 8;
+ const svg = document.createElementNS(NS, 'svg');
+ svg.setAttribute('viewBox', `0 0 ${size} ${size}`);
+ svg.setAttribute('class', 'qr');
+ svg.setAttribute('role', 'img');
+ svg.setAttribute('aria-label', 'QR code');
+ const p = document.createElementNS(NS, 'path');
+ p.setAttribute('d', grid.flatMap((row, y) => row.map((dark, x) => (dark ? `M${x + 4} ${y + 4}h1v1h-1z` : ''))).join(''));
+ svg.append(p);
+ return svg;
+}
+const proofLine = ({ who, ok, text }) => {
+ if (who) return el('li.who', who);
+ const m = el('span.mark', SIGNS[ok][0]);
+ m.setAttribute('aria-label', SIGNS[ok][1]);
+ return el(`li.is-${ok}`, m, el('span', text));
+};
+const isShown = (kind) => !$('sheet').hidden && $('sheet').dataset.kind === kind;
+function closeSheet() {
+ $('sheet').hidden = $('back-drop').hidden = true;
+ $('sheet').dataset.kind = '';
+}
+function openSheet(kind) {
+ const sheet = $('sheet');
+ sheet.className = kind === 'menu' ? 'menu' : '';
+ sheet.dataset.kind = kind;
+ sheet.replaceChildren(...SHEETS[kind]().filter(Boolean));
+ sheet.hidden = $('back-drop').hidden = false;
+ const by = (kind === 'shield' ? $('shield') : $('more')).getBoundingClientRect();
+ sheet.style.top = `${by.bottom + 6}px`;
+ if (kind === 'shield') Object.assign(sheet.style, { left: `${Math.max(8, by.left - 8)}px`, right: 'auto' });
+ else Object.assign(sheet.style, { left: 'auto', right: '8px' });
+ sheet.querySelector('button,input,a')?.focus({ preventScroll: true });
+}
+const item = (sign, text, run, key) => button('.item', () => {
+ closeSheet();
+ run();
+}, icon(sign), text, key && el('kbd', key));
+const shareLink = () => `${/^https?:$/.test(location.protocol) ? location.href.split('#')[0] : PUBLIC}#${hashOf(active)}`;
+const SHEETS = {
+ shield() {
+  const { result, here } = active;
+  const r = result?.record;
+  const name = here?.name ?? '';
+  const list = el('ul', ...active.proof.map(proofLine));
+  list.id = 'proof';
+  return [
+   el('h2', { good: 'Checked against the chain', part: 'Partly checked', wrong: 'Stopped: this does not add up', none: 'Nothing to check here' }[active.state]),
+   active.via && el('p', `The site belongs to ${active.via}.`),
+   list,
+   r && el('div.fact', el('span', 'Holder'), el('code', r.owner ?? 'nobody')),
+   r && el('div.fact', el('span', 'Claimed in'), el('code', r.claim)),
+   active.used?.size > 0 && el('div.fact', el('span', 'Files'), el('span', `${active.used.size}, ${[...active.used.values()].reduce((n, f) => n + f.bytes.length, 0).toLocaleString()} bytes`)),
+   active.frame && el('p.soft', 'A site runs in a box of its own. It can’t see your other tabs, your files or a wallet, and it can’t send what you type to a server of its own. Still, never type wallet words, keys or passwords into one.'),
+   r?.owner && button('.btn', () => openSheet('pay'), `Send DOGE to ${name}`),
+  ];
+ },
+ menu() {
+  const here = step();
+  const site = active.frame || active.used?.size;
+  const zoom = store.get('zoom', {});
+  const key = active.here?.name ?? active.here?.id;
+  const out = el('output', `${Math.round((zoom[key] ?? 1) * 100)}%`);
+  const scale = (by) => () => {
+   const next = by ? Math.min(3, Math.max(0.3, Math.round(((zoom[key] ?? 1) + by) * 10) / 10)) : 1;
+   zoom[key] = next;
+   store.set('zoom', zoom);
+   out.textContent = `${Math.round(next * 100)}%`;
+   if (active.frame) active.frame.style.zoom = next === 1 ? '' : next;
+  };
+  const minus = button('.tool', scale(-0.1), '−');
+  const plus = button('.tool', scale(0.1), '+');
+  minus.setAttribute('aria-label', 'Smaller');
+  plus.setAttribute('aria-label', 'Bigger');
+  return [
+   item('plus', 'New tab', () => newTab(), 'Alt T'),
+   closed.length > 0 && item('undo', 'Reopen closed tab', reopen),
+   matchMedia('(max-width:640px)').matches && item('forward', 'Forward', () => move(active, 1)),
+   matchMedia('(max-width:640px)').matches && item('reload', 'Reload', () => load(active)),
+   here.to && item('star', favorites.some((f) => f.to === here.to) ? 'Remove from favorites' : 'Add to favorites', toggleStar),
+   item('clock', 'History', () => go(active, { page: 'history' })),
+   el('hr'),
+   active.frame && el('div.zoom', el('span', 'Zoom'), minus, out, plus),
+   item('full', 'Full screen', fullScreen),
+   active.pages?.length > 1 && item('pages', `Pages of this site (${active.pages.length})`, () => openSheet('pages')),
+   here.to && item('share', 'Share', () => openSheet('share')),
+   active.result?.record?.owner && item('coin', `Send DOGE to ${active.here.name}`, () => openSheet('pay')),
+   site && el('hr'),
+   site && item('save', active.page ? 'Save this page' : 'Save this file', () => {
+    const [file] = active.used.values();
+    const type = file.type.split(';')[0];
+    const name = (active.here.name ?? 'inscription').replace(/[^\p{L}\p{N}.-]/gu, '_');
+    if (active.page) save(active.page.save, 'text/html', `${name}.html`);
+    else save(file.bytes, type, `${name}.${endingOf(type)}`);
+   }),
+   active.frame && active.page && item('print', 'Print', () => active.frame.contentWindow.postMessage({ dogePrint: true }, '*')),
+   active.source && active.page && item('code', 'See the source', () => {
+    const text = active.source;
+    go(newTab('', { show: true }), { page: 'source', text });
+   }),
+   el('hr'),
+   item('folder', 'Try a site from this device', () => pickFiles(true)),
+   item('gear', 'Settings', () => go(active, { page: 'settings' })),
+   fresh && item('up', 'Save the newer version', () => save(fresh.bytes, 'text/html', 'doge-browser.html')),
+   item('copy', 'Keep a copy of this browser', () => save(SELF, 'text/html', 'doge-browser.html')),
+  ];
+ },
+ pages: () => [el('h2', 'Pages of this site'), el('ul.list', ...active.pages.map((p) => el('li', button('', () => {
+  closeSheet();
+  follow(active, encodeURI(p).replaceAll('?', '%3F').replaceAll('#', '%23'), false);
+ }, el('span', p)))))],
+ tabs: () => [el('h2', 'Tabs'), el('ul.list', ...tabs.map((t) => {
+  const x = button('.tool', () => (closeTab(t), openSheet('tabs')), icon('stop'));
+  x.setAttribute('aria-label', `Close ${nameOf(t)}`);
+  return el('li', button('', () => (closeSheet(), select(t)), mark(t), el('span', nameOf(t))), x);
+ })), el('p'), button('.btn.main', () => (closeSheet(), newTab()), 'New tab')],
+ share() {
+  const link = shareLink();
+  let code = null;
+  try {
+   code = qr(link);
+  } catch {
+  }
+  return [el('h2', step().to), code, el('p.soft', 'The link opens this page in the Doge browser, in any web browser.'), el('div.row',
+   button('.btn.main', () => copy(link), 'Copy the link'), button('.btn', () => copy(step().to), 'Copy the name'),
+   navigator.share && button('.btn', () => navigator.share({ title: active.title || step().to, url: link }).catch(() => undefined), 'Share…'))];
+ },
+ pay() {
+  const { record } = active.result;
+  const { name } = active.here;
+  const box = el('div', el('p.soft', 'Checking the address…'));
+  void provePayTo(name, record, reader).then(({ address, ok, text }) => {
+   if (!address || ok === false) return box.replaceChildren(el('p', text));
+   const amount = Object.assign(el('input.text'), { type: 'text', inputMode: 'decimal', placeholder: 'Any amount' });
+   amount.setAttribute('aria-label', 'Amount in DOGE');
+   const picture = el('div');
+   const open = outside('', 'Open in a wallet');
+   open.className = 'btn main';
+   open.style.textDecoration = 'none';
+   const line = el('ul', proofLine({ ok, text }), record.pending && proofLine({ ok: null, text: 'Better wait: for about half an hour somebody who paid earlier can still win this name.' }));
+   line.id = 'proof';
+   const update = () => {
+    const n = /^\d{1,11}(\.\d{1,8})?$/.test(amount.value.trim()) && Number(amount.value) > 0 ? `?amount=${amount.value.trim()}` : '';
+    open.href = `dogecoin:${address}${n}`;
+    picture.replaceChildren(qr(open.href));
+   };
+   amount.oninput = update;
+   update();
+   box.replaceChildren(line, picture, el('code.addr', address), amount, el('p'), el('div.row', button('.btn', () => copy(address), 'Copy the address'), open), el('p'), el('p.soft', 'This browser has no wallet, on purpose. You pay from your own.'));
+  });
+  return [el('h2', `Send DOGE to ${name}`), box];
+ },
+};
+function toggleStar() {
+ const { to } = step();
+ favorites = favorites.some((f) => f.to === to) ? favorites.filter((f) => f.to !== to) : [...favorites, { to, title: active.title, icon: active.icon.length < 8_000 ? active.icon : '' }];
+ store.set('favorites', favorites);
+ drawBar();
+}
+function fullScreen() {
+ document.body.classList.add('wide');
+ $('show').hidden = false;
+ document.documentElement.requestFullscreen?.().catch(() => undefined);
+}
+function smallScreen() {
+ document.body.classList.remove('wide');
+ $('show').hidden = true;
+ if (document.fullscreenElement) document.exitFullscreen().catch(() => undefined);
+}
+document.addEventListener('fullscreenchange', () => !document.fullscreenElement && smallScreen());
+function follow(tab, ref, asTab) {
+ const where = followLink(ref, tab.here ?? { name: 'x', path: '/' });
+ if (!where) return;
+ const touched = navigator.userActivation?.isActive !== false;
+ if (where.out) {
+  if (!touched) return;
+  const a = outside(where.out, 'Open it');
+  a.click();
+  return toast('That link leaves the chain. Nothing opened? ', a);
+ }
+ if (step(tab).page === 'disk' && where.to.startsWith(tab.here.name)) return go(tab, { ...step(tab), path: parseAddress(where.to.replace(tab.here.name, 'a.b')).path });
+ if (asTab && touched) newTab(where.to);
+ else go(tab, { to: where.to });
+}
+const HANDLERS = {
+ async dogeGet(tab, { dogeGet: ref, n }, source) {
+  let got = { status: 0 };
+  try {
+   if (/^\/r\//.test(ref)) {
+    got = await reader.more(ref);
+    tab.usesHost = true;
+   } else {
+    const f = await tab.page.load(ref);
+    got = f ? { status: 200, type: f.type, bytes: f.bytes } : { status: 404, type: 'text/plain', bytes: new Uint8Array() };
+   }
+   if (tab.page) report(tab);
+  } catch {
+  }
+  source.postMessage({ n, ...got }, '*');
+ },
+ dogeHost(tab) {
+  tab.usesHost = true;
+  report(tab);
+ },
+ dogeSave(tab, { dogeSave: data }) {
+  if (!data || typeof data !== 'object' || JSON.stringify(data).length > 500_000) return;
+  if (step(tab).site) step(tab).site.saved = data;
+  if (step(tab).to) store.set(savedKey(tab), Object.fromEntries(Object.entries(data).map(([k, v]) => [k, String(v)])));
+ },
+ dogeOpen: (tab, m) => follow(tab, String(m.dogeOpen), m.tab === true),
+ dogePath(tab, m) {
+  const to = followLink(String(m.dogePath), tab.here)?.to;
+  if (!to || !step(tab).to || parseAddress(to)?.name !== tab.here.name) return;
+  step(tab).to = to;
+  if (tab === active) (putHash(false), drawBar());
+ },
+ dogeKey: (tab, m) => tab === active && KEYS[m.dogeKey]?.(),
+};
+addEventListener('message', (e) => {
+ const tab = tabs.find((t) => t.frame?.contentWindow === e.source);
+ if (!tab || !e.data || typeof e.data !== 'object') return;
+ for (const [kind, run] of Object.entries(HANDLERS)) if (Object.hasOwn(e.data, kind)) return void run(tab, e.data, e.source);
+});
+const intend = (typed) => {
+ const at = parseAddress(typed);
+ if (at) return addressText(at);
+ return /^[^\s./?#@]+$/u.test(typed) ? `${typed.toLowerCase()}.doge` : typed;
+};
+let hints = [];
+let picked = -1;
+function drawHints() {
+ const typed = $('address').value.trim();
+ const low = typed.toLowerCase();
+ const seen = new Set();
+ hints = !typed || typed === step().to ? [] : [
+  { to: intend(typed), about: 'Open' },
+  ...[...favorites.map((f) => ({ ...f, about: '★' })), ...visited].filter((h) => h.to.toLowerCase().includes(low) || (h.title ?? '').toLowerCase().includes(low)),
+ ].filter((h) => !seen.has(h.to) && seen.add(h.to)).slice(0, 7);
+ $('hints').hidden = !hints.length;
+ $('address').setAttribute('aria-expanded', String(Boolean(hints.length)));
+ $('hints').replaceChildren(...hints.map((h, i) => {
+  const li = el('li', el('b', h.to), h.title && el('span.soft', h.title), h.about && el('small', h.about));
+  li.setAttribute('role', 'option');
+  li.setAttribute('aria-selected', String(i === picked));
+  li.onpointerdown = (e) => (e.preventDefault(), openTyped(h.to));
+  return li;
+ }));
+}
+function openTyped(to) {
+ hints = [];
+ $('hints').hidden = true;
+ $('address').blur();
+ if (step().to === to) void load(active);
+ else go(active, to ? { to } : { page: 'home' });
+}
+$('address').oninput = () => ((picked = -1), drawHints());
+$('address').onfocus = () => setTimeout(() => $('address').select());
+$('address').onblur = () => (($('hints').hidden = true), step() && drawBar());
+$('address').onkeydown = (e) => {
+ if (e.key === 'Escape') ($('address').value = step().to ?? ''), drawHints();
+ const by = { ArrowDown: 1, ArrowUp: -1 }[e.key];
+ if (!by || !hints.length) return;
+ e.preventDefault();
+ picked = (picked + by + hints.length) % hints.length;
+ drawHints();
+};
 $('bar').onsubmit = (e) => {
  e.preventDefault();
- const typed = $('address').value.trim();
- if (decodeURIComponent(location.hash.slice(1)) === typed) void go();
- else location.hash = typed;
+ openTyped(hints[picked]?.to ?? intend($('address').value.trim()));
 };
-$('back').onclick = () => history.back();
-$('forward').onclick = () => history.forward();
-for (const b of document.querySelectorAll('[data-try]')) b.onclick = () => (location.hash = b.dataset.try);
-$('save').onclick = () => {
- const url = URL.createObjectURL(new Blob([SELF], { type: 'text/html' }));
- Object.assign(document.createElement('a'), { href: url, download: 'doge-browser.html' }).click();
- setTimeout(() => URL.revokeObjectURL(url), 1000);
+$('back').onclick = () => move(active, -1);
+$('forward').onclick = () => move(active, 1);
+$('reload').onclick = () => {
+ if (active.busy) return stop(active);
+ reader = makeReader(sources, (...a) => fetch(...a), shelf);
+ void load(active);
 };
-fillSources();
-void go();
-</script>
-</body>
-</html>
+$('new').onclick = () => newTab();
+$('star').onclick = toggleStar;
+$('show').onclick = smallScreen;
+for (const [id, kind] of [['shield', 'shield'], ['more', 'menu'], ['count', 'tabs']]) $(id).onclick = () => (isShown(kind) ? closeSheet() : openSheet(kind));
+$('back-drop').onclick = closeSheet;
+const KEYS = { KeyT: () => newTab(), KeyW: () => closeTab(active), KeyL: () => $('address').focus(), KeyR: () => $('reload').click() };
+addEventListener('keydown', (e) => {
+ if (e.key === 'Escape' && !$('sheet').hidden) return closeSheet();
+ if (!e.altKey || e.ctrlKey || e.metaKey) return;
+ const run = KEYS[e.code] ?? (/^Digit[1-9]$/.test(e.code) && tabs[e.code.slice(5) - 1] ? () => select(tabs[e.code.slice(5) - 1]) : null);
+ if (run) (e.preventDefault(), run());
+});
+const last = settings.tabs ? store.get('tabs', null) : null;
+const first = readHash();
+for (const to of last?.open ?? []) if (to || !first) newTab(to, { show: false });
+const mine = first ? tabs.find((t) => step(t).to === first) : tabs[last?.at] ?? tabs[0];
+if (mine) select(mine);
+else newTab(first || settings.start);
+</script></body></html>

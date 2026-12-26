@@ -36,7 +36,7 @@ Already have a record? `node tools/site.mjs check record.json` says in plain wor
 
 ## Open names without trusting anybody
 
-[`browser/doge-browser.html`](browser/doge-browser.html) is a web browser in one 45 KB file. Open it from your disk or inscribe it: it needs no app and no server of its own. Type a name and it shows the site, then shows what it proved, on your own device:
+[`browser/doge-browser.html`](browser/doge-browser.html) is a web browser in one 110 KB file. Open it from your disk or inscribe it: it needs no app and no server of its own. Type a name and the site fills the window. Press the padlock to see what was proved, on your own device:
 
 - **The files are the chain’s.** An inscription’s id is a hash of its bytes, so a host can’t swap one.
 - **The holder set the site.** It checks the signature on the record against the address that holds the name.
@@ -45,6 +45,17 @@ Already have a record? `node tools/site.mjs check record.json` says in plain wor
 If one of those is false, it stops and says so.
 
 **What it can’t prove alone:** that nobody claimed the name earlier, or that no newer record exists. One index could hide that. So it asks as many indexes as you give it and tells you when they disagree. One honest index is enough to expose the others. Running your own node is still the strongest check, and then you can point the browser at that.
+
+**What else is in it:** tabs, favorites, history, suggestions, zoom, full screen, find any `@handle` or inscription by its id, a pay sheet with a QR code that says whether the address is proved, sharing, saving a page, its source, a list of a site’s pages, light and dark, phones, backups. Files seen once open again without asking anybody.
+
+**For people who make sites:**
+
+- Drop a folder on it to see your site the way visitors will, before you inscribe anything.
+- Modules, stylesheets, `fetch('data.json')`, page routers and `localStorage` work. What a site saves stays on the visitor’s device, apart from every other site, and a new holder of the name starts empty.
+- `<a href="doge://wizard.dog/about">` opens another name. `/content/<inscription id>` loads an inscription, checked like every other file. `/r/blockheight` and its family work, and the padlock then says that part is the index’s word.
+- `window.dogeSite` has `name`, `path` and `query`.
+
+**It is made to be inscribed once.** News, such as places to visit or a newer version, comes from a name, and counts only when the holder that this file knows signed it. Nothing is ever replaced by itself: a copy you have keeps working, and you choose whether to save a new one.
 
 ## Add names to your app
 

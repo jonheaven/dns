@@ -2,7 +2,7 @@
 import { readFileSync, writeFileSync } from 'node:fs';
 
 const read = (path) => readFileSync(new URL(path, import.meta.url), 'utf8').replaceAll('\r\n', '\n');
-const parts = ['../reference/resolve.mjs', '../reference/verify.mjs', './app.mjs', './ui.mjs'];
+const parts = ['../reference/resolve.mjs', '../reference/verify.mjs', './app.mjs', './qr.mjs', './ui.mjs'];
 
 /** Joins the files as they are: no names are changed, so the inscribed code can be read and compared. */
 export function pack() {
@@ -17,7 +17,7 @@ export function pack() {
       .replace(/\n{2,}/g, '\n'))
     .join('');
   if (/<\/script/i.test(code)) throw new Error('the code would close its own script tag');
-  return read('./page.html').replace('/*APP*/', () => `\n${code}`);
+  return read('./page.html').replace('/*APP*/', () => `\n${code}`).trimEnd();
 }
 
 if (process.argv[1] && import.meta.url.endsWith(process.argv[1].replaceAll('\\', '/').split('/').pop())) {

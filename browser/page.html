@@ -1,82 +1,110 @@
 <!doctype html>
-<html lang="en">
-<head>
+<html lang="en"><head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <title>Doge browser</title>
 <style>
-:root{color-scheme:light dark;--bg:light-dark(#fbf8ef,#16140f);--panel:light-dark(#fff,#211e17);--ink:light-dark(#29241a,#f3ecdb);--soft:light-dark(#6d6455,#b0a68f);--line:light-dark(#e3dac4,#3a352a);--gold:light-dark(#a87407,#e8b93f);--good:light-dark(#2c7a3f,#7ccf8a);--bad:light-dark(#b3261e,#ff8a80)}
+:root{color-scheme:light dark;--bg:light-dark(#f7f2e4,#14120d);--bar:light-dark(#fffdf6,#1e1b14);--field:light-dark(#f1ead8,#2b271d);--ink:light-dark(#2a2417,#f4eddc);--soft:light-dark(#6b6250,#b3a990);--line:light-dark(#e2d8bf,#39342a);--gold:light-dark(#9a6700,#f0c04a);--good:light-dark(#2a7a3d,#7fd48e);--bad:light-dark(#b3261e,#ff8d83)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
 *{box-sizing:border-box}[hidden]{display:none!important}
-body{margin:0;height:100dvh;display:flex;flex-direction:column;background:var(--bg);color:var(--ink);font:16px/1.5 system-ui,sans-serif}
-button,input,textarea{font:inherit;color:inherit}
-button{cursor:pointer;border:1px solid var(--line);border-radius:10px;background:var(--panel);padding:.45rem .8rem}
-button:hover{border-color:var(--gold)}
-:focus-visible{outline:2px solid var(--gold);outline-offset:2px}
+body{margin:0;height:100dvh;display:flex;flex-direction:column;background:var(--bg);color:var(--ink);font:15px/1.5 system-ui,sans-serif;overflow:hidden}
+button,input,textarea,select{font:inherit;color:inherit}
+button{cursor:pointer;border:0;border-radius:8px;background:none;padding:0}
+button:disabled{opacity:.35;cursor:default}
+:focus-visible{outline:2px solid var(--gold);outline-offset:1px}
 a{color:var(--gold)}
-header{border-bottom:1px solid var(--line);padding:.5rem .75rem}
-#bar{display:flex;gap:.4rem;align-items:center}
-#bar button{min-width:2.6rem}
-#address{flex:1;min-width:0;border:1px solid var(--line);border-radius:999px;background:var(--panel);padding:.45rem 1rem}
-#care{margin:.3rem .3rem 0;font-size:.9rem}
-#via{margin:.3rem .3rem 0;color:var(--soft);font-size:.9rem}#via:empty,#twin:empty{display:none}#twin{margin:.3rem .3rem 0;font-weight:600}
-#panel{margin:.4rem .3rem 0;font-size:.9rem}
-summary{cursor:pointer;color:var(--soft)}
-#badge{font-weight:600;margin-left:.5rem}#badge.good{color:var(--good)}#badge.part{color:var(--gold)}#badge.wrong{color:var(--bad)}
-#details{max-height:45dvh;overflow:auto;padding:.3rem 0 .5rem}
-#proof{list-style:none;margin:.3rem 0 .8rem;padding:0;max-width:75ch}
-#proof li{display:flex;gap:.6rem;padding:.15rem 0}#proof .who{font-weight:600}
-.mark{width:1em;flex:none;font-weight:700;color:var(--soft)}.is-true .mark{color:var(--good)}.is-false .mark{color:var(--bad)}
-#ask{max-width:75ch}#ask label{display:block;margin:.6rem 0 .2rem}
-#ask textarea{width:100%;border:1px solid var(--line);border-radius:10px;background:var(--panel);padding:.5rem;font:13px/1.5 ui-monospace,monospace}
-main{flex:1;min-height:0;display:flex}
-#stage{flex:1;min-width:0;display:flex;overflow:auto}
-#stage iframe{flex:1;border:0;background:#fff}
-#stage pre{margin:0;padding:1rem;white-space:pre-wrap;overflow-wrap:anywhere}
+svg.i{width:20px;height:20px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round;display:block}
+header{background:var(--bar);border-bottom:1px solid var(--line);position:relative;padding:env(safe-area-inset-top) env(safe-area-inset-right) 0 env(safe-area-inset-left)}
+#tabs{display:flex;gap:2px;padding:6px 8px 0;overflow-x:auto;scrollbar-width:none}
+.tab{display:flex;align-items:center;flex:0 1 210px;min-width:96px;border-radius:9px 9px 0 0;color:var(--soft)}
+.tab.on{background:var(--field);color:var(--ink)}
+.tab>button:first-child{flex:1;min-width:0;display:flex;align-items:center;gap:7px;padding:6px 4px 6px 10px;text-align:left}
+.tab span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.tab .x{padding:3px;margin-right:5px}.tab .x svg{width:14px;height:14px}
+.fav{width:16px;height:16px;flex:none;border-radius:4px;object-fit:cover}
+#bar{display:flex;gap:2px;align-items:center;padding:5px 8px}
+.tool{width:36px;height:36px;flex:none;display:grid;place-items:center;border-radius:10px}
+.tool:hover:not(:disabled),.tab .x:hover{background:var(--field)}
+#field{flex:1;min-width:0;display:flex;align-items:center;background:var(--field);border-radius:999px;margin:0 4px;border:1px solid transparent}
+#field:focus-within{border-color:var(--gold);background:var(--bar)}
+#address{flex:1;min-width:0;border:0;background:none;outline:0;padding:7px 4px;height:36px}
+#shield{width:auto;padding:0 6px 0 10px;gap:5px;display:flex;align-items:center;font-size:13px;font-weight:600}#shield.good{color:var(--good)}#shield.part{color:var(--gold)}#shield.wrong{color:var(--bad)}#shield.none{color:var(--soft)}
+#star.on svg{fill:var(--gold);color:var(--gold)}
+#count span{border:1.8px solid currentColor;border-radius:6px;min-width:20px;height:20px;font:600 12px/17px system-ui;text-align:center}
+#load{position:absolute;left:0;bottom:-2px;height:2px;width:100%;background:var(--gold);transform-origin:left;transform:scaleX(0);opacity:0;z-index:3}
+#load.on{opacity:1;transform:scaleX(.85);transition:transform 9s cubic-bezier(.1,.7,.3,1)}#load.done{transform:scaleX(1);transition:transform .15s,opacity .3s .15s}
+#note{display:flex;gap:12px;align-items:center;padding:7px 14px;border-top:1px solid var(--line);font-size:14px}#note p{margin:0;flex:1}#note.bad{color:var(--bad);font-weight:600}
+main{flex:1;min-height:0;position:relative}
+.view{position:absolute;inset:0;overflow:auto;display:flex}
+.view>iframe{border:0;background:#fff;width:100%;height:100%;flex:none}
+.view pre{margin:0;padding:16px;white-space:pre-wrap;overflow-wrap:anywhere;font:13px/1.6 ui-monospace,monospace;width:100%}
 .media{margin:auto;max-width:100%;max-height:100%}
-.message,#home{margin:auto;padding:1.5rem;max-width:36rem;overflow-wrap:anywhere}
-h1{font-size:1.6rem;line-height:1.2;margin:0 0 .6rem;text-wrap:balance}
-.pick{border-top:1px solid var(--line);padding:.8rem 0}.pick p{margin:.2rem 0 .5rem;color:var(--soft)}
-#home p{color:var(--soft)}#home .row{display:flex;flex-wrap:wrap;gap:.5rem}
+.page{margin:auto;width:100%;max-width:720px;padding:32px 20px 48px}
+.message{max-width:520px;overflow-wrap:anywhere}
+h1{font-size:26px;line-height:1.2;margin:0 0 8px;text-wrap:balance}h2{font-size:15px;margin:28px 0 8px}
+.page p{margin:0 0 12px;max-width:65ch}.soft{color:var(--soft)}
+.btn{border:1px solid var(--line);background:var(--bar);padding:7px 14px;border-radius:10px;font-weight:500}.btn:hover{border-color:var(--gold)}
+.btn.main{background:var(--gold);border-color:var(--gold);color:light-dark(#fff,#1d1705)}
+.row{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+.tiles{display:grid;grid-template-columns:repeat(auto-fill,minmax(148px,1fr));gap:8px}
+.tile{display:flex;align-items:center;gap:10px;min-width:0;padding:11px 12px;border-radius:12px;background:var(--bar);border:1px solid var(--line);text-align:left}
+.tile:hover{border-color:var(--gold)}.tile .fav{width:26px;height:26px;border-radius:7px}
+.tile div{min-width:0}.tile b,.tile small{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.tile small{color:var(--soft)}
+.letter{width:26px;height:26px;flex:none;display:grid;place-items:center;border-radius:7px;background:var(--field);font-weight:700;color:var(--gold)}
+.hero{display:flex;gap:18px;align-items:center;margin-bottom:24px}.hero svg{width:84px;height:84px;flex:none}.hero p{margin:0}
+.drop{border:1.5px dashed var(--line);border-radius:14px;padding:16px;margin-top:28px}.over .drop{border-color:var(--gold)}
+.list{list-style:none;margin:0;padding:0}.list li{border-bottom:1px solid var(--line);display:flex;align-items:center;gap:10px}
+.list li>button:first-child{flex:1;min-width:0;text-align:left;padding:9px 4px;display:flex;gap:10px;align-items:center}.list time{color:var(--soft);font-size:13px;margin-left:auto;flex:none}
+.list span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+label{display:block;margin:14px 0 4px}
+textarea,.text,select{width:100%;border:1px solid var(--line);border-radius:10px;background:var(--bar);padding:8px 10px}textarea{font:13px/1.5 ui-monospace,monospace}
+select{width:auto}
+.check{display:flex;gap:9px;align-items:center}.check input{width:18px;height:18px;accent-color:var(--gold)}
+#back-drop{position:fixed;inset:0;z-index:5}
+#sheet{position:fixed;z-index:6;top:52px;width:min(390px,calc(100vw - 16px));max-height:calc(100dvh - 64px);overflow:auto;background:var(--bar);border:1px solid var(--line);border-radius:14px;box-shadow:0 14px 40px #0004;padding:14px 16px}
+#sheet h2{margin:0 0 8px;font-size:16px;overflow-wrap:anywhere}#sheet p{margin:0 0 10px}
+#sheet.menu{padding:6px;width:270px}
+.item{display:flex;width:100%;align-items:center;gap:12px;padding:8px 10px;text-align:left}.item:hover{background:var(--field)}.item kbd{margin-left:auto;color:var(--soft);font:12px system-ui}
+.item svg{color:var(--soft)}hr{border:0;border-top:1px solid var(--line);margin:5px 0}
+.zoom{display:flex;align-items:center;padding:3px 10px}.zoom span{flex:1}.zoom output{min-width:48px;text-align:center}
+#proof{list-style:none;margin:0 0 10px;padding:0}#proof li{display:flex;gap:9px;padding:4px 0}#proof .who{font-weight:600}
+.mark{width:1em;flex:none;font-weight:700;color:var(--soft)}.is-true .mark{color:var(--good)}.is-false .mark{color:var(--bad)}
+.fact{display:flex;gap:10px;font-size:13px;padding:3px 0}.fact span:first-child{color:var(--soft);width:70px;flex:none}.fact code{overflow-wrap:anywhere;font-size:12px}
+.qr{display:block;width:208px;height:208px;margin:0 auto 12px;border-radius:10px;background:#fff}
+.addr{display:block;overflow-wrap:anywhere;text-align:center;font:14px/1.5 ui-monospace,monospace;margin-bottom:10px}
+#hints{position:absolute;z-index:4;left:8px;right:8px;top:100%;margin:2px auto 0;max-width:760px;background:var(--bar);border:1px solid var(--line);border-radius:14px;box-shadow:0 14px 40px #0004;padding:6px;list-style:none}
+#hints li{display:flex;gap:10px;align-items:center;padding:8px 10px;border-radius:9px;cursor:pointer}#hints li[aria-selected=true],#hints li:hover{background:var(--field)}#hints small{color:var(--soft);margin-left:auto}
+#toast{position:fixed;z-index:8;left:50%;bottom:calc(20px + env(safe-area-inset-bottom));transform:translateX(-50%);background:var(--ink);color:var(--bg);border-radius:12px;padding:9px 16px;max-width:calc(100vw - 32px)}#toast a{color:inherit;font-weight:600}
+#show{position:fixed;z-index:7;top:8px;right:8px;background:#000a;color:#fff;padding:8px;border-radius:50%;opacity:.5}#show:hover{opacity:1}
+.wide header{display:none}
+#count{display:none}
+@media(max-width:640px){#tabs,kbd,#forward,#reload,#star,#new{display:none}#count{display:grid}#sheet{top:auto!important;left:0!important;right:0!important;bottom:0;width:100%!important;max-height:80dvh;border-radius:18px 18px 0 0;padding-bottom:calc(16px + env(safe-area-inset-bottom))!important}#back-drop{background:#0006}.item{padding:12px 10px}.page{padding:24px 16px 40px}#bar{padding:5px 4px}}
+@media(prefers-reduced-motion:reduce){#load.on,#load.done{transition:none}}
 </style>
 </head>
 <body>
 <header>
+<div id="tabs" role="tablist" aria-label="Tabs"></div>
 <form id="bar">
-<button type="button" id="back" aria-label="Back">←</button>
-<button type="button" id="forward" aria-label="Forward">→</button>
-<input id="address" aria-label="Doge name" placeholder="Type a Doge name, like wizard.dog" autocomplete="off" autocapitalize="none" spellcheck="false" enterkeyhint="go">
-<button>Open</button>
-</form>
-<p id="via"></p>
-<p id="twin" role="alert"></p>
-<p id="care" hidden>Made by the name’s holder, not by this browser. Never type wallet words, keys or passwords into a site.</p>
-<details id="panel">
-<summary>How do I know this is real?<span id="badge" role="status" hidden></span></summary>
-<div id="details">
-<ul id="proof"></ul>
-<details id="ask">
-<summary>Where to ask</summary>
-<label for="ask-index">Indexes, one per line. They say who holds a name.</label>
-<textarea id="ask-index" rows="2" spellcheck="false"></textarea>
-<label for="ask-tx">Transactions. Any explorer works, because the id proves the bytes.</label>
-<textarea id="ask-tx" rows="2" spellcheck="false"></textarea>
-<label for="ask-next">What spent a transaction. This is how a big file is followed to its end.</label>
-<textarea id="ask-next" rows="1" spellcheck="false"></textarea>
-<label for="ask-content">Files too big for one transaction.</label>
-<textarea id="ask-content" rows="1" spellcheck="false"></textarea>
-<p><button type="button" id="ask-save">Save</button> <button type="button" id="ask-reset">Put back the defaults</button> <span id="ask-note" role="status"></span></p>
-</details>
+<button type="button" class="tool" id="back" data-icon="back" aria-label="Back"></button>
+<button type="button" class="tool" id="forward" data-icon="forward" aria-label="Forward"></button>
+<button type="button" class="tool" id="reload" data-icon="reload" aria-label="Reload"></button>
+<div id="field">
+<button type="button" class="tool" id="shield" aria-label="What was checked"></button>
+<input id="address" aria-label="Doge name" placeholder="Type a Doge name, like wizard.dog" autocomplete="off" autocapitalize="none" spellcheck="false" enterkeyhint="go" role="combobox" aria-expanded="false" aria-controls="hints">
+<button type="button" class="tool" id="star" data-icon="star" aria-label="Add to favorites"></button>
 </div>
-</details>
+<button type="button" class="tool" id="new" data-icon="plus" aria-label="New tab"></button>
+<button type="button" class="tool" id="count" aria-label="Tabs"><span>1</span></button>
+<button type="button" class="tool" id="more" data-icon="more" aria-label="Menu" aria-haspopup="true"></button>
+</form>
+<div id="note" role="alert" hidden=""></div>
+<ul id="hints" role="listbox" hidden=""></ul>
+<div id="load"></div>
 </header>
-<main>
-<section id="home">
-<h1>A web browser that lives on Dogecoin</h1>
-<p>Type a Doge name to open its site. This page is one inscription. It reads the site from the chain and checks it here, on your device, so you don’t have to trust whoever sent it.</p>
-<div class="row"><button type="button" data-try="wizard.dog">Open wizard.dog</button><button type="button" id="save">Keep a copy of this browser</button></div>
-</section>
-<section id="stage" hidden></section>
-</main>
-<script type="module">/*APP*/</script>
-</body>
-</html>
+<main id="stage"></main>
+<div id="back-drop" hidden=""></div>
+<div id="sheet" role="dialog" hidden=""></div>
+<div id="toast" role="status" hidden=""></div>
+<button type="button" id="show" data-icon="shrink" aria-label="Show the bar" hidden=""></button>
+<script type="module">/*APP*/</script></body></html>
