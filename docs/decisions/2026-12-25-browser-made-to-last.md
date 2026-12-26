@@ -15,10 +15,17 @@ that will change has to live outside it.
    Its files and saves go through the browser, which checks the files.
 6. **Memory given by a stranger is thrown away.** Inside a sandbox the window's name is the only memory. Whoever opens a
    window can fill that in, so it counts only after a reload.
-
 7. **New indexes are suggested, never switched on.** They come with the same signed news. The visitor sees the address and
    adds it, or doesn't. A suggestion can only add someone to ask; it can't take one away.
 8. **Locked in, it says so.** Viewers that forbid an inscription to ask anybody get a plain explanation and a way out.
+9. **A sale is checked by somebody else.** After a sale every signature of the old holder is still right, so an old answer
+   would look proved. Someone who is not the index is asked whether the coin moved. Unsure means it says unsure, and a
+   coin that moved means no address to pay.
+10. **The core needs nothing.** Names, proofs and paying work without any library. Extras, such as 3D and music, load
+    libraries from the chain, and only when a file needs them. Kinds of files nobody thought of yet are for add-ons.
+11. **It always starts.** Damaged memory is left out, and a page that was open when the browser died waits for a click.
+12. **It promises only what it holds to.** A page can carry off what you type through a link you click, as on any website,
+    so the file says that instead of claiming that nothing can leave.
 
 **Why, lens by lens** (ways of looking at it from each person's public record, not quotes or endorsements)
 

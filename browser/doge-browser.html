@@ -538,18 +538,22 @@ function claimsName(source, name) {
  if (body) return /^reg(ister)?$/i.test(String(body.op)) && typeof body.name === 'string' && lowerName(`|${body.name}|`) === `|${name}|`;
  return !source.trimStart().startsWith('{') && lowerName(source.trim().split(/\s/)[0]) === name;
 }
+const VERSION = 1;
 const DEFAULTS = {
  index: ['https://doginals.lol/api/indexer/api/dns/name/{name}'],
  handle: ['https://doginals.lol/api/indexer/api/at/name/{name}'],
  tx: ['https://doginals.lol/api/indexer/api/tx/{txid}/raw', 'https://api.blockcypher.com/v1/doge/main/txs/{txid}?includeHex=true&limit=1'],
  next: ['https://doginals.lol/api/indexer/api/tx/{txid}/parts', 'https://api.blockcypher.com/v1/doge/main/txs/{txid}?limit=1'],
+ spent: ['https://api.blockcypher.com/v1/doge/main/txs/{txid}?outstart={vout}&limit=1', 'https://api.blockchair.com/dogecoin/dashboards/transaction/{txid}#{vout}'],
  live: ['https://doginals.lol/api/indexer{path}'],
- content: ['https://doginals.lol/content/{id}'],
+ content: ['https://doginals.lol/content/{id}', 'https://cdn.doggy.market/content/{id}'],
 };
 const NEWS = { page: 'wizard.dog/browser.json', from: 'DDMg44HLnLCHsjdviuxfLsqvUJUG7Rmrat' };
 const INSCRIPTION_ID = /^[0-9a-f]{64}i\d+$/;
 const WAIT = 20_000;
-const MOST_PARTS = 60;
+const MOST_STEPS = 60;
+const MOST_PARTS = 10_000;
+const MOST_BYTES = 60_000_000;
 const words = (bytes) => new TextDecoder().decode(bytes);
 const hostOf = (url) => url.split('/')[2] ?? url;
 function makeReader(sources, get, shelf = null) {
@@ -562,18 +566,51 @@ function makeReader(sources, get, shelf = null) {
   }
   return kept.get(key);
  };
- const ask = async (url) => {
-  const stop = new AbortController();
-  const timer = setTimeout(() => stop.abort(), WAIT);
+ const ask = async (url, how = {}) => {
+  for (let tries = 2; ;) {
+   const stop = new AbortController();
+   let timer;
+   const alive = () => {
+    clearTimeout(timer);
+    timer = setTimeout(() => stop.abort(), WAIT);
+   };
+   try {
+    alive();
+    const res = await get(url, { signal: stop.signal, credentials: 'omit', referrerPolicy: 'no-referrer', ...how });
+    const pieces = [];
+    let size = 0;
+    const from = res.body?.getReader();
+    while (from) {
+     const { done, value } = await from.read();
+     if (done) break;
+     alive();
+     pieces.push(value);
+     size += value.length;
+     if (size > MOST_BYTES) stop.abort();
+     stop.signal.throwIfAborted();
+    }
+    const bytes = new Uint8Array(size);
+    pieces.reduce((at, piece) => (bytes.set(piece, at), at + piece.length), 0);
+    return { ok: res.ok, status: res.status, type: res.headers.get('content-type') ?? '', bytes, json: () => JSON.parse(words(bytes)) };
+   } catch (e) {
+    if (!--tries || stop.signal.aborted) throw e;
+    await new Promise((done) => setTimeout(done, 300));
+   } finally {
+    clearTimeout(timer);
+   }
+  }
+ };
+ const NOW = { cache: 'no-store' };
+ const shelved = async (key) => {
   try {
-   return await get(url, { signal: stop.signal, credentials: 'omit', referrerPolicy: 'no-referrer' });
-  } finally {
-   clearTimeout(timer);
+   return await Promise.race([shelf.get(key), new Promise((_, no) => setTimeout(no, 1_000))]);
+  } catch {
+   return undefined;
   }
  };
  const tx = (txid) => once(`tx ${txid}`, async () => {
   try {
-   const found = readTx(await Promise.race([shelf.get(txid), new Promise((_, no) => setTimeout(no, 1_000))]));
+   const found = readTx(await shelved(txid));
    if (found.id === txid) return found;
   } catch {
   }
@@ -581,7 +618,7 @@ function makeReader(sources, get, shelf = null) {
    try {
     const res = await ask(url.replace('{txid}', txid));
     if (!res.ok) continue;
-    const body = await res.text();
+    const body = words(res.bytes);
     const hex = body.trim().startsWith('{') ? JSON.parse(body).hex : body.trim();
     const found = readTx(hex);
     if (found.id !== txid) continue;
@@ -600,9 +637,9 @@ function makeReader(sources, get, shelf = null) {
    try {
     const res = await ask(url.replace('{id}', id));
     if (!res.ok) continue;
-    const bytes = new Uint8Array(await res.arrayBuffer());
+    const { bytes } = res;
     if (first && !first.body.every((b, i) => b === bytes[i])) continue;
-    return { id, type: first?.type || res.headers.get('content-type') || '', bytes, checked: first ? 'start' : 'no' };
+    return { id, type: first?.type || res.type, bytes, checked: first ? 'start' : 'no' };
    } catch {
    }
   }
@@ -610,15 +647,16 @@ function makeReader(sources, get, shelf = null) {
   if (whole) return { id, type: whole.type, bytes: whole.body, checked: 'all' };
   throw new Error(`Nobody asked has the file ${id.slice(0, 8)}…`);
  });
+ const askNext = (url, about) => once(`next ${url} ${about}`, async () => {
+  const res = await ask(url.replace('{txid}', about));
+  if (!res.ok) throw new Error('no answer');
+  return res.json();
+ });
  const after = async (txid, first) => {
   for (const url of sources.next) {
    for (const about of new Set([first, txid])) {
     try {
-     const said = await once(`next ${url} ${about}`, async () => {
-      const res = await ask(url.replace('{txid}', about));
-      if (!res.ok) throw new Error('no answer');
-      return res.json();
-     });
+     const said = await askNext(url, about);
      const next = said.txids ? said.txids[said.txids.indexOf(txid) + 1]
       : about !== txid ? null
       : said.outputs ? said.outputs[0]?.spent_by : said.txid;
@@ -631,11 +669,24 @@ function makeReader(sources, get, shelf = null) {
   return null;
  };
  const gather = (id) => once(`whole ${id}`, async () => {
-  const parts = [await tx(id.slice(0, 64))];
+  const start = id.slice(0, 64);
+  const lists = [() => shelved(`parts ${start}`), ...sources.next.map((url) => async () => (await askNext(url, start)).txids)];
+  for (const list of lists) {
+   try {
+    const ids = await list();
+    if (!Array.isArray(ids) || ids[0] !== start || ids.length > MOST_PARTS || !ids.every((t) => /^[0-9a-f]{64}$/.test(t))) continue;
+    const read = readInscription(await several(ids, tx));
+    if (!read || read.left) continue;
+    shelf?.put(`parts ${start}`, ids);
+    return read;
+   } catch {
+   }
+  }
+  const parts = [await tx(start)];
   for (;;) {
    const read = readInscription(parts);
    if (!read.left) return read;
-   const next = parts.length < MOST_PARTS && (await after(parts.at(-1).id, parts[0].id));
+   const next = parts.length < MOST_STEPS && (await after(parts.at(-1).id, parts[0].id));
    if (!next) throw new Error('The rest of the file could not be followed.');
    parts.push(await tx(next));
    if (readInscription(parts).left === read.left) throw new Error('The rest of the file could not be followed.');
@@ -650,15 +701,45 @@ function makeReader(sources, get, shelf = null) {
  const isText = (type) => /json|text\/plain/i.test(type);
  const content = async (id) => {
   const f = await file(id);
-  return isText(f.type) && f.bytes.length < 800_000 ? words(f.bytes) : null;
+  const said = isText(f.type) && f.bytes.length < 800_000 ? words(f.bytes) : null;
+  if (f.checked === 'start' && said && parseSiteMap(said) && (await proveWhole(id).catch(() => null)) === false) {
+   throw new Error('The list of this site’s pages does not match the chain. The host sent something else.');
+  }
+  return said;
  };
+ const spent = (txid, vout) => once(`spent ${txid} ${vout}`, async () => {
+  if (!/^[0-9a-f]{64}$/.test(txid) || !Number.isInteger(vout)) throw new Error('Not a coin.');
+  for (const url of sources.spent ?? []) {
+   try {
+    const res = await ask(url.replace('{txid}', txid).replace('{vout}', vout), NOW);
+    if (!res.ok) continue;
+    const said = res.json();
+    const out = said.data?.[txid]?.outputs?.find((o) => o.index === vout);
+    const answer = said.outputs?.[0] ? Boolean(said.outputs[0].spent_by) : (out?.is_spent ?? said.spent);
+    if (typeof answer === 'boolean') return answer;
+   } catch {
+   }
+  }
+  throw new Error('Nobody could say.');
+ }).catch(() => null);
+ const past = (name) => once(`past ${name}`, async () => {
+  for (const url of sources[isHandle(name) ? 'handle' : 'index']) {
+   try {
+    const res = await ask(`${url.replace('{name}', encodeURIComponent(name))}/history`);
+    const { events } = res.ok ? res.json() : {};
+    if (Array.isArray(events)) return events;
+   } catch {
+   }
+  }
+  throw new Error('None of the indexes could say what this name was before.');
+ });
  const answers = (name) => once(`name ${name}`, async () => {
   const all = await Promise.all(sources[isHandle(name) ? 'handle' : 'index'].map(async (url) => {
    try {
-    const res = await ask(url.replace('{name}', encodeURIComponent(name)));
+    const res = await ask(url.replace('{name}', encodeURIComponent(name)), NOW);
     if (res.status === 404) return { from: hostOf(url), record: null };
     if (!res.ok) return null;
-    const body = await res.json();
+    const body = res.json();
     const r = 'record' in body ? body.record : body;
     if (!r) return { from: hostOf(url), record: null };
     return {
@@ -680,22 +761,44 @@ function makeReader(sources, get, shelf = null) {
    }
   }));
   const said = all.filter(Boolean);
-  if (!said.length) throw new Error('None of the indexes answered. Check your connection, or add another index under “Where to ask”.');
-  return said;
+  if (said.length) {
+   shelf?.put(`name ${name}`, { at: Date.now(), said });
+   return said;
+  }
+  const before = await shelved(`name ${name}`);
+  if (before?.said?.length) return before.said.map((s) => ({ ...s, old: before.at }));
+  throw new Error('None of the indexes answered. Check your connection, or add another index under “Where to ask”.');
  });
  const more = async (path) => {
-  if (!/^\/r\/[\w@:/-]+$/.test(path)) return { status: 404, type: 'text/plain', bytes: new Uint8Array() };
+  if (!/^\/r\/[\w@:/.%~-]+$/.test(path) || /\.\.|%2e|%2f|%5c/i.test(path)) return { status: 404, type: 'text/plain', bytes: new Uint8Array() };
   for (const url of sources.live) {
    try {
     const res = await ask(url.replace('{path}', path));
-    return { status: res.status, type: res.headers.get('content-type') ?? '', bytes: new Uint8Array(await res.arrayBuffer()) };
+    return { status: res.status, type: res.type, bytes: res.bytes };
    } catch {
    }
   }
   throw new Error('Nobody asked could answer.');
  };
- return { tx, file, proveWhole, content, answers, more };
+ return { tx, file, proveWhole, content, answers, spent, past, more };
 }
+async function several(list, run) {
+ const out = [];
+ let at = 0;
+ await Promise.all(Array.from({ length: 6 }, async () => {
+  while (at < list.length) {
+   const i = at++;
+   try {
+    out[i] = await run(list[i]);
+   } catch (e) {
+    at = list.length;
+    throw e;
+   }
+  }
+ }));
+ return out;
+}
+const soon = (run, ms) => Promise.race([run, new Promise((done) => setTimeout(done, ms, null))]);
 const LOCK_FROM = 6_550_000;
 const isHandle = (name) => name.startsWith('@');
 function handleBody(source) {
@@ -726,6 +829,19 @@ function disagreement(said) {
  const key = ({ record: r }) => (r ? [r.claim, r.owner, r.config, r.records.site ?? '', r.records.url ?? '', r.records.address ?? ''].join(' ') : 'nobody');
  return said.some((s) => key(s) !== key(said[0]));
 }
+const siteIn = (body, id) => (recordText(body, 'site', 'relay', 'insc', 'html') ?? (parseSiteMap(JSON.stringify(body)) ? id : undefined))?.trim().toLowerCase();
+async function olderSites(name, reader) {
+ const sites = [];
+ const events = (await reader.past(name)).filter((e) => INSCRIPTION_ID.test(e?.inscriptionId ?? '')).slice(-80);
+ const files = await several(events, (e) => reader.file(e.inscriptionId).catch(() => null));
+ for (const [i, e] of events.entries()) {
+  const file = files[i];
+  const body = file && recordBody(words(file.bytes), name);
+  const site = body && siteIn(body, e.inscriptionId);
+  if (INSCRIPTION_ID.test(site ?? '') && site !== sites.at(-1)?.site) sites.push({ site, height: Number(e.height) || 0, at: Number(e.timestamp) * 1000 || 0 });
+ }
+ return sites.reverse();
+}
 async function proveName(name, record, reader) {
  const lines = [];
  const { claim, owner, satpoint, config, records } = record;
@@ -740,7 +856,7 @@ async function proveName(name, record, reader) {
  try {
   const [txid, vout] = String(satpoint).split(':');
   const paid = paysAddress(await reader.tx(txid), Number(vout), owner);
-  lines.push({ ok: paid, text: paid ? `The coin that carries it belongs to ${owner}.` : 'The coin that carries it belongs to somebody else.' });
+  lines.push({ ok: paid, text: paid ? `The coin that carries it was paid to ${owner}.` : 'The coin that carries it belongs to somebody else.' });
  } catch (e) {
   lines.push({ ok: null, text: `The holder could not be checked. ${e.message}` });
  }
@@ -754,9 +870,7 @@ async function proveName(name, record, reader) {
   if (!signed.signed || !body) {
    return [...lines, { ok: false, text: 'The holder’s key did not sign this record.' }];
   }
-  const site = recordText(body, 'site', 'relay', 'insc', 'html');
-  const own = site === undefined && parseSiteMap(JSON.stringify(body)) ? config : undefined;
-  const setsIt = records.url ? recordText(body, 'url', 'website') !== undefined : (site ?? own)?.trim().toLowerCase() === records.site;
+  const setsIt = records.url ? recordText(body, 'url', 'website') !== undefined : siteIn(body, config) === records.site;
   if (!setsIt) lines.push({ ok: null, text: 'The holder signed the newest record, but an older one set the site.' });
   else if (signed.bound) lines.push({ ok: true, text: 'The holder’s key signed the record that sets this site, every byte of it.' });
   else if (record.configHeight >= LOCK_FROM) lines.push({ ok: false, text: 'The record that sets this site has the older lock. From block 6,550,000 such a record does not count.' });
@@ -768,18 +882,22 @@ async function proveName(name, record, reader) {
 }
 async function provePayTo(name, record, reader) {
  const { owner, satpoint, config, records } = record;
+ const [txid, vout] = String(satpoint).split(':');
+ const gone = await soon(reader.spent(txid, Number(vout)), 8_000);
+ if (gone) return { address: '', ok: false, text: 'The coin that carries this name has moved, so somebody else may hold it now. Do not pay yet. Reload in a few minutes.' };
+ const sure = (address, said) => (gone === false ? { address, ok: true, text: `${said} The coin that carries the name has not moved since, says an explorer that is not the index.` }
+  : { address, ok: null, text: `${said} But nobody else could be asked whether the name was sold since. Check with the person you are paying.` });
  let text = 'This is what the index says. It could not be proved here, so check it with the person you are paying.';
  try {
   if (!records.address || records.address === owner) {
-   const [txid, vout] = String(satpoint).split(':');
-   const ok = paysAddress(await reader.tx(txid), Number(vout), owner);
-   return { address: owner, ok, text: ok ? 'This is the address that holds the name.' : 'The index names the wrong holder. Do not pay.' };
+   if (paysAddress(await reader.tx(txid), Number(vout), owner)) return sure(owner, 'This is the address that holds the name.');
+   return { address: '', ok: false, text: 'The index names the wrong holder. Do not pay.' };
   }
   const reveal = await reader.tx(config.slice(0, 64));
   const signed = checkRecordWriter(reveal, await reader.tx(reveal.inputs[0].txid), owner);
   const body = recordBody(words(readInscription(reveal)?.body ?? new Uint8Array()), name);
   if (signed.bound && body && recordText(body, 'address', 'rev')?.trim() === records.address) {
-   return { address: records.address, ok: true, text: 'The holder’s key signed this address, every byte of it.' };
+   return sure(records.address, 'The holder’s key signed this address, every byte of it.');
   }
   if (signed.signed) text = 'The holder signed this record with the older lock, which does not protect every letter of it. Check the address with the person you are paying. The holder can fix this by saving the address again.';
  } catch {
@@ -787,18 +905,21 @@ async function provePayTo(name, record, reader) {
  return { address: records.address || owner, ok: null, text };
 }
 function parseAddress(typed) {
- const alone = /^(?:doge:\/\/)?([0-9a-f]{64}i\d+)\/?([?#].*)?$/i.exec(typed.trim());
- if (alone) return { id: alone[1].toLowerCase(), path: '/', ...(alone[2] && { tail: alone[2] }) };
+ const plain = (path) => {
+  try {
+   return decodeURIComponent(path);
+  } catch {
+   return path;
+  }
+ };
+ const alone = /^(?:doge:\/\/)?([0-9a-f]{64}i\d+)(\/[^?#]*)?([?#].*)?$/i.exec(typed.trim());
+ if (alone) return { id: alone[1].toLowerCase(), path: plain(alone[2] ?? '/'), ...(alone[3]?.length > 1 && { tail: alone[3] }) };
  const m = /^(?:[a-z][a-z0-9+.-]*:\/\/)?([^/?#\s]+)([^?#]*)([?#]\S*)?/i.exec(typed.trim());
  if (!m || !(/^[@\uFF20]./.test(m[1]) || /[^.]\.[^.]/.test(m[1]))) return null;
- let path = m[2] || '/';
- try {
-  path = decodeURIComponent(path);
- } catch {
- }
+ const path = plain(m[2] || '/');
  return { name: isHandle(lowerName(m[1])) ? handleOf(m[1]) : lowerName(m[1]), path, ...(m[3]?.length > 1 && { tail: m[3] }) };
 }
-const addressText = ({ id, name, path, tail = '' }) => id ? `${id}${tail}` : `${name}${path === '/' && !tail ? '' : path}${tail}`;
+const addressText = ({ id, name, path, tail = '' }) => `${id ?? name}${path === '/' && (id || !tail) ? '' : path}${tail}`;
 function followLink(ref, from) {
  ref = ref.trim();
  if (/^doge:\/\//i.test(ref)) {
@@ -823,7 +944,7 @@ function followLink(ref, from) {
 const TYPES = {
  html: 'text/html;charset=utf-8', css: 'text/css', js: 'text/javascript', mjs: 'text/javascript', json: 'application/json', txt: 'text/plain;charset=utf-8',
  svg: 'image/svg+xml', png: 'image/png', jpg: 'image/jpeg', jpeg: 'image/jpeg', gif: 'image/gif', webp: 'image/webp', avif: 'image/avif', ico: 'image/x-icon',
- mp3: 'audio/mpeg', wav: 'audio/wav', ogg: 'audio/ogg', mp4: 'video/mp4', webm: 'video/webm', wasm: 'application/wasm', woff2: 'font/woff2', glb: 'model/gltf-binary',
+ mp3: 'audio/mpeg', wav: 'audio/wav', ogg: 'audio/ogg', mp4: 'video/mp4', webm: 'video/webm', wasm: 'application/wasm', woff2: 'font/woff2', glb: 'model/gltf-binary', gltf: 'model/gltf+json', mid: 'audio/midi', midi: 'audio/midi', pdf: 'application/pdf', md: 'text/plain;charset=utf-8',
 };
 const endingOf = (type) => Object.keys(TYPES).find((k) => TYPES[k].split(';')[0] === type) ?? 'bin';
 const typeOf = (path) => TYPES[path.split('.').pop().toLowerCase()] ?? 'application/octet-stream';
@@ -868,15 +989,20 @@ function insidePage($) {
  quietly(() => Object.defineProperty(document, 'cookie', { get: () => '', set() {}, configurable: true }));
  let asked = 0;
  const waiting = new Map();
+ const start = document.baseURI.startsWith($.site) ? document.baseURI : new URL($.path, $.site).href;
  const ours = (ref) => {
-  ref = String(ref);
-  if (ref.startsWith($.host)) return `/content/${ref.slice($.host.length)}`;
-  return /^([a-z][a-z0-9+.-]*:|\/\/|#|$)/i.test(ref) ? null : ref;
+  ref = String(ref ?? '').trim();
+  if (!ref || ref.startsWith('#')) return null;
+  const { href } = quietly(() => new URL(ref, start)) ?? { href: '' };
+  if (href.startsWith($.host)) return `/content/${href.slice($.host.length)}`;
+  return href.startsWith(`${$.site}/`) ? href.slice($.site.length) : null;
  };
- const get = (ref) => new Promise((done) => {
+ const short = (ref) => (String(ref).startsWith(`${$.site}/`) ? String(ref).slice($.site.length) : String(ref));
+ const get = (ref, as = '') => new Promise((done) => {
   waiting.set(++asked, done);
-  up({ dogeGet: ref, n: asked });
+  up({ dogeGet: ref, n: asked, as });
  });
+ const urlOf = (got) => URL.createObjectURL(new Blob([got.bytes], { type: got.type }));
  addEventListener('message', (e) => {
   if (e.source !== parent || !e.data) return;
   if (waiting.has(e.data.n)) {
@@ -886,6 +1012,9 @@ function insidePage($) {
   } else if (e.data.dogePrint) {
    e.stopImmediatePropagation();
    print();
+  } else if (e.data.dogeRead) {
+   e.stopImmediatePropagation();
+   up({ dogeText: document.body.innerText.slice(0, 100_000) });
   }
  });
  const realFetch = window.fetch;
@@ -896,27 +1025,105 @@ function insidePage($) {
   if (!got.status) throw new TypeError('Failed to fetch');
   return new Response(got.bytes, { status: got.status, headers: { 'content-type': got.type } });
  };
- const swap = async (el, ref) => {
-  const got = await get(ref);
-  if (got.status === 200) el.src = URL.createObjectURL(new Blob([got.bytes], { type: got.type }));
+ const old = XMLHttpRequest.prototype;
+ const [realOpen, realSend, later] = [old.open, old.send, new WeakMap()];
+ old.open = function (how, ref, wait = true, ...more) {
+  const mine = wait && /^get$/i.test(how) ? ours(ref) : null;
+  later.set(this, mine);
+  return realOpen.call(this, how, mine ? 'data:,' : ref, wait, ...more);
+ };
+ old.send = function (body) {
+  const ref = later.get(this);
+  if (!ref) return realSend.call(this, body);
+  void get(ref).then((got) => {
+   realOpen.call(this, 'GET', got.status === 200 ? urlOf(got) : 'blob:none', true);
+   realSend.call(this);
+  });
+ };
+ const newest = new WeakMap();
+ const plainSet = Element.prototype.setAttribute;
+ const swap = async (el, key, ref) => {
+  newest.set(el, ref);
+  const got = await get(ref, el.tagName === 'LINK' ? 'css' : el.tagName === 'SCRIPT' ? 'js' : '');
+  if (newest.get(el) !== ref) return;
+  if (got.status === 200) plainSet.call(el, key, urlOf(got));
   else el.dispatchEvent(new Event('error'));
  };
- for (const kind of [HTMLImageElement, HTMLMediaElement, HTMLScriptElement, HTMLSourceElement]) {
-  const src = Object.getOwnPropertyDescriptor(kind.prototype, 'src');
-  Object.defineProperty(kind.prototype, 'src', {
-   ...src,
+ const LOADS = { IMG: 'src', AUDIO: 'src', VIDEO: 'src', SOURCE: 'src', SCRIPT: 'src', INPUT: 'src', LINK: 'href' };
+ for (const [kind, key] of [[HTMLImageElement, 'src'], [HTMLMediaElement, 'src'], [HTMLScriptElement, 'src'], [HTMLSourceElement, 'src'], [HTMLLinkElement, 'href']]) {
+  const was = Object.getOwnPropertyDescriptor(kind.prototype, key);
+  Object.defineProperty(kind.prototype, key, {
+   ...was,
    set(v) {
     const ref = ours(v);
-    if (ref) void swap(this, ref);
-    else src.set.call(this, v);
+    if (ref) void swap(this, key, ref);
+    else {
+     newest.delete(this);
+     was.set.call(this, v);
+    }
    },
   });
  }
- const plainSet = Element.prototype.setAttribute;
  Element.prototype.setAttribute = function (k, v) {
-  if (/^src$/i.test(k) && /^(IMG|AUDIO|VIDEO|SCRIPT|SOURCE)$/.test(this.tagName) && ours(v)) this.src = v;
+  if (LOADS[this.tagName] === String(k).toLowerCase() && ours(v)) this[k.toLowerCase()] = v;
   else plainSet.call(this, k, v);
  };
+ window.Audio = function (ref) {
+  const a = document.createElement('audio');
+  a.preload = 'auto';
+  if (ref !== undefined) a.src = ref;
+  return a;
+ };
+ window.Audio.prototype = HTMLAudioElement.prototype;
+ const mend = (el) => {
+  const key = LOADS[el.tagName];
+  const ref = key && el.tagName !== 'SCRIPT' && ours(el.getAttribute(key));
+  if (ref && newest.get(el) !== ref) void swap(el, key, ref);
+  const set = el.getAttribute('srcset');
+  const best = set && !set.startsWith('data:') && ours(set.split(',').at(-1).trim().split(/\s/)[0]);
+  if (best) {
+   el.removeAttribute('srcset');
+   void swap(el, el.tagName === 'SOURCE' ? 'srcset' : 'src', best);
+  }
+  const back = el.style?.backgroundImage;
+  const picture = back?.includes('url(') && /url\(["']?([^"')]+)/.exec(back)[1];
+  const mine = picture && ours(picture);
+  if (mine) void get(mine).then((got) => got.status === 200 && el.style.backgroundImage === back && (el.style.backgroundImage = back.replace(picture, urlOf(got))));
+ };
+ let title = '';
+ new MutationObserver((list) => {
+  if (document.title !== title) up({ dogeTitle: (title = document.title) });
+  for (const { type, target, addedNodes } of list) {
+   for (const el of type === 'attributes' ? [target] : addedNodes) {
+    if (el.nodeType !== 1) continue;
+    mend(el);
+    if (type !== 'attributes') el.querySelectorAll('[src],[srcset],link[href],[style*="url("]').forEach(mend);
+   }
+  }
+ }).observe(document, { subtree: true, childList: true, attributes: true, attributeFilter: ['src', 'srcset', 'href', 'style'] });
+ const RealWorker = window.Worker;
+ window.Worker = function (ref, how) {
+  const mine = ours(ref);
+  if (!mine) return new RealWorker(ref, how);
+  const start = `const q=[],keep=(e)=>{e.stopImmediatePropagation();q.push(e)};addEventListener('message',async(e)=>{e.stopImmediatePropagation();addEventListener('message',keep);await ${how?.type === 'module' ? 'import(e.data)' : 'importScripts(e.data)'};removeEventListener('message',keep);for(const m of q)dispatchEvent(new MessageEvent('message',{data:m.data,ports:m.ports}))},{once:true})`;
+  const w = new RealWorker(URL.createObjectURL(new Blob([start], { type: 'text/javascript' })), how);
+  const send = w.postMessage.bind(w);
+  let mail = [];
+  w.postMessage = (...m) => (mail ? mail.push(m) : send(...m));
+  void get(mine, 'js').then((got) => {
+   if (got.status !== 200) return w.dispatchEvent(new Event('error'));
+   send(urlOf(got));
+   for (const m of mail) send(...m);
+   mail = null;
+  });
+  return w;
+ };
+ window.Worker.prototype = RealWorker?.prototype;
+ for (const k of ['RTCPeerConnection', 'webkitRTCPeerConnection']) quietly(() => Object.defineProperty(window, k, { value: undefined }));
+ const log = (text) => up({ dogeLog: String(text).slice(0, 300) });
+ addEventListener('error', (e) => log(e.message ? `${e.message}${e.lineno ? ` (line ${e.lineno})` : ''}` : `Did not load: ${String(e.target?.tagName).toLowerCase()} ${String(e.target?.getAttribute?.('src') ?? '').slice(0, 120)}`), true);
+ addEventListener('unhandledrejection', (e) => log(e.reason?.message ?? e.reason));
+ document.addEventListener('securitypolicyviolation', (e) => log(`Not allowed here: ${e.blockedURI.slice(0, 160)} (${e.effectiveDirective})`));
  quietly(() => new PerformanceObserver((list) => {
   if (list.getEntries().some((e) => e.name.startsWith($.host))) up({ dogeHost: true });
  }).observe({ type: 'resource', buffered: true }));
@@ -926,16 +1133,22 @@ function insidePage($) {
   if (!ref || e.defaultPrevented || e.button > 1 || a.hasAttribute('download') || /^(javascript|data|blob):/i.test(ref)) return;
   e.preventDefault();
   if (ref.startsWith('#')) location.hash = ref;
-  else up({ dogeOpen: ref, tab: e.button === 1 || e.ctrlKey || e.metaKey || a.target === '_blank' });
+  else up({ dogeOpen: short(ref), tab: e.button === 1 || e.ctrlKey || e.metaKey || a.target === '_blank' });
  };
  addEventListener('click', link);
  addEventListener('auxclick', link);
- window.open = (ref) => (up({ dogeOpen: String(ref ?? ''), tab: true }), null);
+ addEventListener('submit', (e) => {
+  const form = e.target;
+  if (e.defaultPrevented || !/^get$/i.test(form.method)) return;
+  e.preventDefault();
+  up({ dogeOpen: `${short(form.getAttribute('action') || $.path).split(/[?#]/)[0]}?${new URLSearchParams(new FormData(form, e.submitter))}`, tab: form.target === '_blank' });
+ });
+ window.open = (ref) => (up({ dogeOpen: short(ref ?? ''), tab: true }), null);
  for (const how of ['pushState', 'replaceState']) {
   const real = history[how];
   history[how] = function (state, title, ref) {
    real.call(history, state, title);
-   if (ref) up({ dogePath: String(ref) });
+   if (ref) up({ dogePath: short(ref) });
   };
  }
  addEventListener('keydown', (e) => {
@@ -952,18 +1165,23 @@ const dataUrl = (type, bytes) => {
  for (let i = 0; i < bytes.length; i += 8192) s += String.fromCharCode(...bytes.subarray(i, i + 8192));
  return `data:${type.replace(/\s/g, '')};base64,${btoa(s)}`;
 };
+const SITE = 'https://site.invalid';
+const CSS_REFS = /url\(\s*(['"]?)([^'")]+)\1\s*\)|@import\s+(['"])([^'"]+)\3/g;
 const IMPORTS = /(\bfrom\s*|\bimport\s*\(?\s*)(["'])((?:\.{0,2}\/)[^"'\n]+)\2/g;
 async function packPage(html, at, { fileAt, reader, contentHost, used, parse, saved = {} }) {
  const host = contentHost.replace(/\{id\}.*$/, '');
  const { path } = at;
  const doc = parse(html);
- const base = new URL(path, 'http://site');
+ const from0 = doc.querySelector('base[href]');
+ const base = new URL(from0?.getAttribute('href') ?? '', new URL(path, SITE));
+ if (base.origin !== SITE) base.href = new URL(path, SITE).href;
+ from0?.remove();
  const target = (ref, from = base) => {
   if (!ref || /^(#|data:|blob:|mailto:|javascript:)/i.test(ref)) return null;
   const inscribed = INSCRIBED.exec(ref);
   if (inscribed) return { id: inscribed[1].toLowerCase() };
   const url = new URL(ref, from);
-  if (url.host !== 'site') return null;
+  if (url.origin !== SITE) return null;
   let where = url.pathname;
   try {
    where = decodeURIComponent(where);
@@ -979,24 +1197,34 @@ async function packPage(html, at, { fileAt, reader, contentHost, used, parse, sa
   used.set(id, f);
   return { ...f, at: t.path, type: f.type || typeOf(t.path ?? '') };
  };
- const packCss = async (css, from) => {
-  const refs = [...new Set([...css.matchAll(/url\(\s*(['"]?)([^'")]+)\1\s*\)/g)].map((m) => m[2]))];
-  for (const m of css.matchAll(/@import\s+(['"])([^'"]+)\1/g)) refs.push(m[2]);
-  for (const ref of refs) {
+ let room = 120_000_000;
+ const inlined = (type, bytes) => {
+  room -= bytes.length;
+  if (room < 0) throw new Error('This page is too big to open.');
+  return dataUrl(type, bytes);
+ };
+ const packCss = async (css, from, inside = []) => {
+  const links = new Map();
+  for (const m of css.matchAll(CSS_REFS)) {
+   const ref = (m[2] ?? m[4]).trim();
+   const key = target(ref, from)?.id ?? target(ref, from)?.path;
+   if (!key || links.has(ref) || inside.includes(key)) continue;
    const f = await load(ref, from).catch(() => null);
-   if (!f) continue;
-   const inner = /css/i.test(f.type) && f.at ? new TextEncoder().encode(await packCss(words(f.bytes), new URL(f.at, base))) : f.bytes;
-   css = css.replaceAll(ref, dataUrl(f.type, inner));
+   if (f) links.set(ref, inlined(f.type, /css/i.test(f.type) && f.at ? new TextEncoder().encode(await packCss(words(f.bytes), new URL(f.at, base), [...inside, key])) : f.bytes));
   }
-  return css;
+  return css.replace(CSS_REFS, (all, q, a, q2, b) => {
+   const link = links.get((a ?? b).trim());
+   return link ? (a ? `url("${link}")` : `@import "${link}"`) : all;
+  });
  };
  const packed = new Map();
  const packJs = async (js, from, inside = []) => {
+  js = js.replaceAll('import.meta.url', JSON.stringify(from.href));
   for (const ref of new Set([...js.matchAll(IMPORTS)].map((m) => m[3]))) {
    const key = target(ref, from)?.id ?? new URL(ref, from).pathname;
    if (inside.includes(key)) continue;
    if (!packed.has(key)) {
-    packed.set(key, load(ref, from).then(async (f) => f && dataUrl('text/javascript;charset=utf-8', new TextEncoder().encode(
+    packed.set(key, load(ref, from).then(async (f) => f && inlined('text/javascript;charset=utf-8', new TextEncoder().encode(
      await packJs(words(f.bytes), f.at ? new URL(f.at, base) : base, [...inside, key])))).catch(() => null));
    }
    const url = await packed.get(key);
@@ -1005,51 +1233,58 @@ async function packPage(html, at, { fileAt, reader, contentHost, used, parse, sa
   return js;
  };
  const jobs = [];
- for (const [select, attr] of [['img,script,audio,video,source,embed,track,input', 'src'], ['link', 'href'], ['video', 'poster'], ['image', 'href']]) {
+ for (const [select, attr] of [['img,script,audio,video,source,embed,track,input', 'src'], ['link', 'href'], ['video', 'poster'], ['image', 'href'], ['image', 'xlink:href'], ['img:not([src]),source', 'srcset']]) {
   for (const el of doc.querySelectorAll(select)) {
-   const ref = el.getAttribute(attr);
+   let ref = el.getAttribute(attr);
+   if (attr === 'srcset' && ref && !ref.startsWith('data:')) ref = ref.split(',').at(-1).trim().split(/\s/)[0];
    if (!ref) continue;
    jobs.push(load(ref).then(async (f) => {
     if (!f) return;
     const from = f.at ? new URL(f.at, base) : base;
     if (select === 'link' && /stylesheet/i.test(el.getAttribute('rel') ?? '')) {
-     el.setAttribute(attr, dataUrl('text/css;charset=utf-8', new TextEncoder().encode(await packCss(words(f.bytes), from))));
-    } else if (el.getAttribute('type') === 'module') {
-     el.setAttribute(attr, dataUrl('text/javascript;charset=utf-8', new TextEncoder().encode(await packJs(words(f.bytes), from))));
-    } else el.setAttribute(attr, dataUrl(f.type, f.bytes));
-    el.removeAttribute('srcset');
+     el.setAttribute(attr, inlined('text/css;charset=utf-8', new TextEncoder().encode(await packCss(words(f.bytes), from))));
+    } else if (el.tagName === 'SCRIPT' && (el.getAttribute('type') === 'module' || /\bimport\s*\(/.test(words(f.bytes)))) {
+     el.setAttribute(attr, inlined('text/javascript;charset=utf-8', new TextEncoder().encode(await packJs(words(f.bytes), from))));
+    } else el.setAttribute(attr, inlined(f.type, f.bytes));
+    if (attr !== 'srcset') el.removeAttribute('srcset');
     el.removeAttribute('integrity');
     el.removeAttribute('crossorigin');
    }).catch(() => undefined));
   }
  }
- for (const el of doc.querySelectorAll('style')) jobs.push(packCss(el.textContent, base).then((css) => (el.textContent = css)));
+ for (const el of doc.querySelectorAll('style')) jobs.push(packCss(el.textContent, base).then((css) => (el.textContent = css)).catch(() => undefined));
+ for (const el of doc.querySelectorAll('[style*="url("]')) jobs.push(packCss(el.getAttribute('style'), base).then((css) => el.setAttribute('style', css)).catch(() => undefined));
  for (const el of doc.querySelectorAll('script:not([src])')) {
   const type = el.getAttribute('type') ?? '';
-  if (type === 'module') jobs.push(packJs(el.textContent, base).then((js) => (el.textContent = js.replace(/<\/script/gi, '<\\/script'))));
+  if (type === 'module' || (/^(|text\/javascript)$/.test(type) && /\bimport\s*\(/.test(el.textContent))) jobs.push(packJs(el.textContent, base).then((js) => (el.textContent = js.replace(/<\/script/gi, '<\\/script'))).catch(() => undefined));
   if (type === 'importmap') {
    jobs.push((async () => {
     const map = JSON.parse(el.textContent);
     for (const [k, ref] of Object.entries(map.imports ?? {})) {
      const f = await load(ref);
-     if (f) map.imports[k] = dataUrl('text/javascript;charset=utf-8', new TextEncoder().encode(await packJs(words(f.bytes), f.at ? new URL(f.at, base) : base)));
+     if (f) map.imports[k] = inlined('text/javascript;charset=utf-8', new TextEncoder().encode(await packJs(words(f.bytes), f.at ? new URL(f.at, base) : base)));
     }
     el.textContent = JSON.stringify(map).replace(/</g, '\\u003c');
    })().catch(() => undefined));
   }
  }
  await Promise.all(jobs);
- const rules = `default-src 'none'; script-src 'unsafe-inline' 'unsafe-eval' data: blob: ${host}; style-src 'unsafe-inline' data: blob: ${host}; img-src data: blob: ${host}; media-src data: blob: ${host}; font-src data: blob: ${host}; connect-src data: blob: ${host}; frame-src data: blob: ${host}; worker-src blob: data:; form-action 'none'; base-uri 'none'`;
- const about = { name: at.name ?? at.id, path, tail: at.tail ?? '', host, saved };
+ const rules = `default-src 'none'; script-src 'unsafe-inline' 'unsafe-eval' data: blob: ${host}; style-src 'unsafe-inline' data: blob: ${host}; img-src data: blob: ${host}; media-src data: blob: ${host}; font-src data: blob: ${host}; connect-src data: blob: ${host}; frame-src data: blob: ${host}; worker-src blob: data:; form-action 'none'; base-uri ${SITE}; webrtc 'block'`;
+ const about = { name: at.name ?? at.id, path, tail: at.tail ?? '', host, site: SITE, saved };
  const start = `(${insidePage})(${JSON.stringify(about).replace(/</g, '\\u003c')})`;
  const body = doc.documentElement.outerHTML.replace(/(["'`(=])\/content\/(?=[0-9a-f]{64}i\d)/gi, `$1${host}`);
  const icon = doc.querySelector('link[rel~=icon]')?.getAttribute('href') ?? '';
  return {
-  html: `<!doctype html><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="${rules}"><script>${start}<\/script>${body}`,
+  html: `<!doctype html><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="${rules}"><meta http-equiv="x-dns-prefetch-control" content="off"><base href="${base.href.replaceAll('"', '%22')}"><script>${start}<\/script>${body}`,
   save: boxed(`<!doctype html><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="${rules}">${body}`, at.name ?? at.id),
   title: (doc.querySelector('title')?.textContent ?? '').trim().replace(/\s+/g, ' ').slice(0, 80),
   icon: icon.startsWith('data:image/') ? icon : '',
-  load,
+  load: async (ref, as) => {
+   const f = await load(ref);
+   const pack = f && (as === 'css' ? packCss : as === 'js' ? packJs : null);
+   if (!pack || (as === 'css' && !/css/i.test(f.type))) return f;
+   return { ...f, type: as === 'css' ? 'text/css' : 'text/javascript', bytes: new TextEncoder().encode(await pack(words(f.bytes), f.at ? new URL(f.at, base) : base)) };
+  },
  };
 }
 async function twinsOf(name, said, reader) {
@@ -1063,7 +1298,19 @@ async function twinsOf(name, said, reader) {
  return [...found];
 }
 async function openAddress(address, reader, choose = 0) {
- if (address.id) return { kind: 'page', id: address.id, said: [], proofs: [], twins: [], wrong: false };
+ const maps = [];
+ const content = async (id) => {
+  const text = await reader.content(id);
+  if (text && parseSiteMap(text)) maps.push(id);
+  return text;
+ };
+ if (address.id) {
+  const alone = { said: [], proofs: [], twins: [], maps, wrong: false };
+  const text = await content(address.id);
+  if (!maps.length) return { ...alone, kind: 'page', id: address.id };
+  const id = await findFile(parseSiteMap(text), address.path, content);
+  return { ...alone, kind: id ? 'page' : 'not-found', id: id ?? (await findFile(parseSiteMap(text), '/404', content)), path: address.path, site: address.id };
+ }
  const said = await reader.answers(address.name);
  if (!choose && disagreement(said)) return { kind: 'disagree', name: address.name, said };
  const pick = Math.max(0, choose - 1);
@@ -1078,7 +1325,7 @@ async function openAddress(address, reader, choose = 0) {
   const { url, site, cname, ...rest } = record.records;
   return { ...rest, ...(url && { url }), ...(site && { site }), ...(cname && { cname }), owner: record.owner };
  };
- const shown = await openName(address.name, address.path, { records, content: reader.content });
+ const shown = await openName(address.name, address.path, { records, content });
  const proofs = [];
  for (const name of new Set([shown.name, shown.from ?? shown.name])) {
   const { record } = known.get(name);
@@ -1086,12 +1333,17 @@ async function openAddress(address, reader, choose = 0) {
  }
  const site = known.get(shown.from)?.record?.records.site;
  const twins = await twinsOf(address.name, said, reader);
- return { ...shown, record: said[pick].record, said, proofs, site, twins, wrong: proofs.some((p) => p.lines.some((l) => l.ok === false)) };
+ return { ...shown, record: said[pick].record, said, proofs, site, twins, maps, wrong: proofs.some((p) => p.lines.some((l) => l.ok === false)) };
 }
-async function siteFiles(site, reader) {
+async function siteFiles(site, reader, seen = () => {}) {
+ const content = async (id) => {
+  const text = await reader.content(id);
+  if (text && parseSiteMap(text)) seen(id);
+  return text;
+ };
  const source = site ? await reader.content(site) : null;
  const map = source === null ? null : parseSiteMap(source);
- return { fileAt: (path) => (map ? findFile(map, path, reader.content) : null), pages: map ? [...map.files.keys()].filter((p) => !p.endsWith('/*')) : [] };
+ return { fileAt: (path) => (map ? findFile(map, path, content) : null), pages: map ? [...map.files.keys()].filter((p) => !p.endsWith('/*')) : [] };
 }
 function localSite(files, reader) {
  const top = files[0]?.path.split('/')[0];
@@ -1113,8 +1365,18 @@ function localSite(files, reader) {
   },
  };
 }
-const HOLES = { index: '{name}', handle: '{name}', tx: '{txid}', next: '{txid}', live: '{path}', content: '{id}' };
+const HOLES = { index: '{name}', handle: '{name}', tx: '{txid}', next: '{txid}', spent: '{vout}', live: '{path}', content: '{id}' };
 const goodSource = (kind, url) => typeof url === 'string' && url.length < 300 && /^https?:\/\/[^\s"'<>;,]+$/.test(url) && url.includes(HOLES[kind]);
+function goodAddon(a) {
+ const opens = (Array.isArray(a?.opens) ? a.opens : []).filter((t) => typeof t === 'string' && /^[\w.+-]+\/([\w.+-]+|\*)$/.test(t)).slice(0, 20);
+ return INSCRIPTION_ID.test(a?.id ?? '') && opens.length ? { id: a.id, title: String(a.title ?? '').slice(0, 60) || 'Add-on', opens } : null;
+}
+const fits = (addon, type) => {
+ const kind = type.split(';')[0].trim().toLowerCase();
+ return addon.opens.some((t) => t === kind || (t.endsWith('/*') && kind.startsWith(t.slice(0, -1))));
+};
+const openWith = (addon, id) => `${addon.id}?open=/content/${id}`;
+const goodSearch = (s) => typeof s === 'string' && s.length < 200 && s.includes('{words}') && parseAddress(s.replace('{words}', 'wow')) !== null;
 function withIndex(sources, offer) {
  return Object.fromEntries(Object.entries(sources).map(([kind, urls]) => [kind, offer[kind] && !urls.includes(offer[kind]) ? [...urls, offer[kind]] : urls]));
 }
@@ -1131,13 +1393,16 @@ async function readNews(reader, open = openAddress) {
   return null;
  }
  const text = (v, most) => String(v ?? '').slice(0, most);
- const offers = (Array.isArray(said?.indexes) ? said.indexes : []).slice(0, 12).map((o) => ({
+ const offers = (Array.isArray(said?.offers) ? said.offers : []).slice(0, 24).map((o) => ({
   title: text(o?.title, 60),
   about: text(o?.about, 160),
   ...Object.fromEntries(Object.keys(HOLES).filter((k) => goodSource(k, o?.[k]) && o[k].startsWith('https:')).map((k) => [k, o[k]])),
+  ...(goodAddon(o) && { addon: goodAddon(o) }),
+  ...(goodSearch(o?.search) && { search: o.search }),
  }));
  return {
-  indexes: offers.filter((o) => o.title && Object.keys(HOLES).some((k) => o[k])),
+  offers: offers.filter((o) => o.title && Object.keys(o).length > 2),
+  version: Number(said?.version) || 0,
   browser: /^[0-9a-f]{64}i\d+$/.test(said?.browser ?? '') ? said.browser : null,
   places: (Array.isArray(said?.places) ? said.places : [])
    .filter((p) => typeof p?.open === 'string' && parseAddress(p.open))
@@ -1307,6 +1572,54 @@ function ugly(grid) {
  }
  return score + Math.max(0, Math.ceil(Math.abs(dark * 20 - size * size * 10) / (size * size)) - 1) * 10;
 }
+const LIB = {
+ three: '/content/33424c7bbf10205085047cfa047ea905884683662faeb76a8684e91c5e56ed5ai0',
+ tone: '/content/0917aaeef2257f3cd7f10e461f0a814c1561a6eb86700d72385f1c805f3ac88ci0',
+ midi: '/content/59cdfdfc48db6975dac0e3719a4f44a2609f63616d6c3be8413540927b3d13a3i0',
+};
+const page = (title, head, body, code) => `<!doctype html><title>${title}</title><style>:root{color-scheme:light dark}html,body{margin:0;height:100%;overflow:hidden;background:light-dark(#f7f2e4,#14120d);color:light-dark(#2a2417,#f4eddc);font:15px/1.5 system-ui,sans-serif}canvas{display:block;width:100%;height:100%;touch-action:none}#say{position:fixed;inset:auto 0 24px;text-align:center;pointer-events:none;padding:0 20px}button{font:inherit;font-weight:600;padding:9px 20px;border-radius:10px;border:0;background:#f0c04a;color:#1d1705;cursor:pointer;pointer-events:auto}</style>${head}<canvas id="c"></canvas><div id="say">Loading…</div>${body}<script type="module">
+const say=(t)=>document.getElementById('say').textContent=t;const c=document.getElementById('c');
+try{${code}}catch(e){say('This did not open. '+e.message)}<\/script>`;
+const model = (ref) => page('3D model', `<script src="${LIB.three}" data-imports="{}"><\/script>`, '', `
+const THREE=await import('three');
+const {OrbitControls}=await import('three/addons/controls/OrbitControls.js');
+const {GLTFLoader}=await import('three/addons/loaders/GLTFLoader.js');
+const bytes=await (await fetch(${JSON.stringify(ref)})).arrayBuffer();
+const {scene:thing,animations}=await new Promise((ok,no)=>new GLTFLoader().parse(bytes,'',ok,no));
+const gl=new THREE.WebGLRenderer({canvas:c,antialias:true,alpha:true});
+gl.setPixelRatio(Math.min(2,devicePixelRatio));
+const scene=new THREE.Scene(),cam=new THREE.PerspectiveCamera(40,1,.01,100);
+scene.add(new THREE.HemisphereLight(0xffffff,0x8a7a5a,2.4));
+const sun=new THREE.DirectionalLight(0xffffff,2.6);sun.position.set(2,4,3);scene.add(sun);
+const box=new THREE.Box3().setFromObject(thing),size=box.getSize(new THREE.Vector3()).length()||1;
+const all=new THREE.Group();thing.position.sub(box.getCenter(new THREE.Vector3()));all.add(thing);all.scale.setScalar(2/size);scene.add(all);
+cam.position.set(1.6,1,2.4);
+const turn=new OrbitControls(cam,c);turn.enableDamping=true;turn.autoRotate=true;turn.autoRotateSpeed=1.2;turn.addEventListener('start',()=>turn.autoRotate=false);
+const mix=animations.length?new THREE.AnimationMixer(thing):null;mix?.clipAction(animations[0]).play();
+const fit=()=>{gl.setSize(innerWidth,innerHeight,false);cam.aspect=innerWidth/innerHeight;cam.updateProjectionMatrix()};addEventListener('resize',fit);fit();
+let last=performance.now();gl.setAnimationLoop((t)=>{mix?.update(Math.min(.1,(t-last)/1000));last=t;turn.update();gl.render(scene,cam)});
+say('');`);
+const midi = (ref) => page('Music', `<script src="${LIB.tone}"><\/script><script src="${LIB.midi}"><\/script>`, '', `
+const read=globalThis.Midi?.Midi??globalThis.Midi;
+const song=new read(await (await fetch(${JSON.stringify(ref)})).arrayBuffer());
+const notes=song.tracks.flatMap((t,n)=>t.notes.map((k)=>({t:k.time,d:Math.max(.05,k.duration),m:k.midi,v:k.velocity,n,drum:t.instrument?.percussion}))).sort((a,b)=>a.t-b.t);
+if(!notes.length)throw new Error('There are no notes in it.');
+const end=Math.max(...notes.map((k)=>k.t+k.d)),low=Math.min(...notes.map((k)=>k.m))-2,high=Math.max(...notes.map((k)=>k.m))+2;
+const g=c.getContext('2d'),go=document.createElement('button');go.textContent='Play';
+const synth=new Tone.PolySynth(Tone.Synth,{maxPolyphony:48,options:{oscillator:{type:'triangle'},envelope:{attack:.01,decay:.2,sustain:.35,release:.5}}}).toDestination();synth.volume.value=-12;
+const drum=new Tone.NoiseSynth({envelope:{attack:.001,decay:.09,sustain:0}}).toDestination();drum.volume.value=-24;
+const T=Tone.getTransport();let hit=-1;
+new Tone.Part((at,k)=>{if(k.drum){if(at-hit>.02){hit=at;drum.triggerAttackRelease(.08,at,k.v)}}else synth.triggerAttackRelease(Tone.Frequency(k.m,'midi').toFrequency(),k.d,at,k.v)},notes.map((k)=>({time:k.t,...k}))).start(0);
+T.schedule(()=>{T.stop();go.textContent='Play again'},end+1);
+go.onclick=async()=>{await Tone.start();if(T.state==='started'){T.pause();go.textContent='Play'}else{T.start();go.textContent='Pause'}};
+const draw=()=>{const r=Math.min(2,devicePixelRatio),w=c.width=innerWidth*r,h=c.height=innerHeight*r,s=T.seconds,x=(t)=>w*.3+(t-s)*110*r,u=h*.8/(high-low);
+for(const k of notes){const a=x(k.t),b=x(k.t+k.d);if(b<0||a>w)continue;const on=T.state==='started'&&s>=k.t&&s<=k.t+k.d;g.fillStyle=on?'#f0c04a':'hsl('+(35+k.n*47)%360+' 45% 55% / .7)';g.beginPath();g.roundRect(a,h*.05+(high-k.m)*u,Math.max(3,b-a-2),Math.max(3,u*.85),4);g.fill()}
+g.fillStyle='#f0c04a';g.fillRect(w*.3,0,2,h);requestAnimationFrame(draw)};draw();
+document.getElementById('say').replaceChildren(go);if(song.name)document.title=song.name;`);
+const VIEWERS = [
+ { opens: ['model/*'], page: model },
+ { opens: ['audio/midi', 'audio/mid', 'audio/x-midi', 'audio/sp-midi'], page: midi },
+];
 let walled = false;
 document.addEventListener('securitypolicyviolation', (e) => (walled ||= e.effectiveDirective === 'connect-src'));
 const $ = (id) => document.getElementById(id);
@@ -1319,7 +1632,7 @@ const ICONS = {
  clock: 'M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18M12 7v5l3 2', full: 'M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5', shrink: 'M9 4v5H4M15 4v5h5M9 20v-5H4M15 20v-5h5',
  share: 'M12 15V4M8 8l4-4 4 4M5 13v7h14v-7', coin: 'M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18M9.5 8h2.7a4 4 0 0 1 0 8H9.5zM8 12h4', save: 'M12 4v11M8 11l4 4 4-4M5 20h14',
  print: 'M7 9V4h10v5M7 17H4V9h16v8h-3M7 14h10v6H7z', code: 'M8 7l-5 5 5 5M16 7l5 5-5 5', folder: 'M3 6h6l2 2h10v11H3z', gear: 'M12 8.5a3.5 3.5 0 1 0 0 7 3.5 3.5 0 0 0 0-7M12 3v3M12 18v3M3 12h3M18 12h3M5.6 5.6l2.1 2.1M16.3 16.3l2.1 2.1M18.4 5.6l-2.1 2.1M7.7 16.3l-2.1 2.1',
- pages: 'M7 3h8l4 4v14H7zM15 3v4h4', up: 'M12 20V8M7 12l5-5 5 5M5 4h14', copy: 'M9 9h11v11H9zM5 15H4V4h11v1', undo: 'M4 9h10a6 6 0 0 1 0 12h-3M8 5L4 9l4 4',
+ pages: 'M7 3h8l4 4v14H7zM15 3v4h4', up: 'M12 20V8M7 12l5-5 5 5M5 4h14', copy: 'M9 9h11v11H9zM5 15H4V4h11v1', quiet: 'M4 10h16M7 10l1.5-5h7L17 10M4.5 16a3 3 0 1 0 6 0 3 3 0 0 0-6 0M13.5 16a3 3 0 1 0 6 0 3 3 0 0 0-6 0M10.5 16h3', voice: 'M4 10v4h4l5 4V6l-5 4zM16 9a4 4 0 0 1 0 6M18.5 6.5a8 8 0 0 1 0 11', box: 'M4 8l8-4 8 4v8l-8 4-8-4zM4 8l8 4 8-4M12 12v8', undo: 'M4 9h10a6 6 0 0 1 0 12h-3M8 5L4 9l4 4',
 };
 const NS = 'http://www.w3.org/2000/svg';
 function icon(name) {
@@ -1387,9 +1700,25 @@ const store = {
   }
  },
 };
-let settings = { theme: '', start: '', history: true, tabs: true, ...store.get('settings', {}) };
-let favorites = store.get('favorites', []);
-let visited = store.get('history', []);
+const listOf = (v) => (Array.isArray(v) ? v : []);
+const placesIn = (v) => listOf(v).filter((f) => typeof f?.to === 'string' && parseAddress(f.to))
+ .map((f) => ({ to: f.to, title: String(f.title ?? ''), icon: /^data:image\//.test(f.icon) ? f.icon : '', ...(Number(f.at) && { at: Number(f.at) }) }));
+const settingsIn = (v) => ({
+ theme: ['light', 'dark'].includes(v?.theme) ? v.theme : '',
+ start: typeof v?.start === 'string' && parseAddress(v.start) ? v.start : '',
+ search: goodSearch(v?.search) ? v.search : '',
+ history: v?.history !== false,
+ tabs: v?.tabs !== false,
+});
+const sourcesIn = (v) => Object.fromEntries(Object.entries(DEFAULTS).map(([k, urls]) => {
+ const good = listOf(v?.[k]).filter((u) => goodSource(k, u));
+ return [k, good.length ? good : urls];
+}));
+let settings = settingsIn(store.get('settings'));
+let favorites = placesIn(store.get('favorites'));
+let visited = placesIn(store.get('history'));
+let addons = listOf(store.get('addons')).map(goodAddon).filter(Boolean);
+const zoomOf = (key) => Math.min(3, Math.max(0.3, Number(store.get('zoom', {})?.[key]) || 1));
 const keepSettings = () => {
  store.set('settings', settings);
  document.documentElement.dataset.theme = settings.theme;
@@ -1418,11 +1747,14 @@ const shelf = (() => {
  };
  return { get: (id) => act('readonly', (s) => s.get(id)), put: (id, hex) => void act('readwrite', (s) => s.put(hex, id)).catch(() => undefined), clear: () => act('readwrite', (s) => s.clear()) };
 })();
-const sources = { ...structuredClone(DEFAULTS), ...store.get('sources', {}) };
-let reader = makeReader(sources, (...a) => fetch(...a), shelf);
+const sources = sourcesIn(store.get('sources'));
+const newReader = (keep = shelf) => makeReader(sources, (...a) => fetch(...a), keep);
+let reader = newReader();
+let hushed = newReader(null);
+const readerOf = (tab) => (tab.quiet ? hushed : reader);
 document.head.append(Object.assign(document.createElement('meta'), {
  httpEquiv: 'Content-Security-Policy',
- content: `frame-src blob: data: ${sources.content.map((u) => u.replace(/\{id\}.*$/, '')).join(' ')}; object-src 'none'; form-action 'none'; base-uri 'none'`,
+ content: `frame-src blob: data: ${sources.content.map((u) => u.replace(/\{id\}.*$/, '')).join(' ')}; object-src 'none'; form-action 'none'; base-uri ${SITE}`,
 }));
 const tabs = [];
 const closed = [];
@@ -1430,8 +1762,8 @@ let active = null;
 const step = (tab = active) => tab.stack[tab.at];
 const PAGE_NAMES = { home: 'New tab', history: 'History', settings: 'Settings', source: 'Page source', disk: 'Your files' };
 const nameOf = (tab) => tab.title || step(tab).to || PAGE_NAMES[step(tab).page];
-function newTab(to = settings.start, { show = true } = {}) {
- const tab = { stack: [to ? { to } : { page: 'home' }], at: 0, box: el('div.view'), turn: 0, proof: [], state: 'none', title: '', icon: '' };
+function newTab(to = settings.start, { show = true, quiet = false } = {}) {
+ const tab = { quiet, stack: [to ? { to } : { page: 'home' }], at: 0, box: el('div.view'), turn: 0, proof: [], state: 'none', title: '', icon: '' };
  tab.box.hidden = true;
  tabs.splice(active ? tabs.indexOf(active) + 1 : tabs.length, 0, tab);
  $('stage').append(tab.box);
@@ -1450,7 +1782,7 @@ function select(tab) {
 }
 function closeTab(tab) {
  const i = tabs.indexOf(tab);
- if (step(tab).to) closed.push(step(tab).to);
+ if (step(tab).to && !tab.quiet) closed.push(step(tab).to);
  tab.turn = -1;
  tab.box.remove();
  tabs.splice(i, 1);
@@ -1472,6 +1804,7 @@ function move(tab, by) {
  putHash(false);
  void load(tab);
 }
+const shownTo = (tab) => (tab.quiet ? '' : (step(tab).to ?? ''));
 const hashOf = (tab) => (step(tab).to ? encodeURI(step(tab).to).replaceAll('#', '%23').replaceAll('?', '%3F') : '');
 const readHash = () => {
  try {
@@ -1481,26 +1814,26 @@ const readHash = () => {
  }
 };
 function putHash(push) {
- if (readHash() === (step().to ?? '')) return;
- if (push) location.hash = hashOf(active);
+ if (readHash() === shownTo(active)) return;
+ if (push && !active.quiet) location.hash = hashOf(active);
  else {
   try {
-   history.replaceState(null, '', `#${hashOf(active)}`);
+   history.replaceState(null, '', active.quiet ? '#' : `#${hashOf(active)}`);
   } catch {
-   location.hash = hashOf(active);
+   location.hash = active.quiet ? '' : hashOf(active);
   }
  }
 }
 addEventListener('hashchange', () => {
  const to = readHash();
- if (to === (step().to ?? '')) return;
+ if (to === shownTo(active)) return;
  for (const by of [-1, 1]) if ((active.stack[active.at + by]?.to ?? '') === to && active.stack[active.at + by]) return move(active, by);
  go(active, to ? { to } : { page: 'home' }, { push: false });
 });
 function mark(tab, size = '') {
  if (tab.icon) return Object.assign(el('img.fav'), { src: tab.icon, alt: '' });
  if (size) return el('span.letter', [...String(nameOf(tab)).replace(/^@/, '')][0]?.toUpperCase() ?? 'Ð');
- const i = icon(step(tab).to ? 'globe' : 'star');
+ const i = icon(tab.quiet ? 'quiet' : step(tab).to ? 'globe' : 'star');
  i.classList.add('fav');
  return i;
 }
@@ -1518,7 +1851,7 @@ function drawTabs() {
   return t;
  }));
  $('tabs').querySelector('.on')?.scrollIntoView({ block: 'nearest', inline: 'nearest' });
- if (settings.tabs) store.set('tabs', { open: tabs.map((t) => step(t).to ?? ''), at: tabs.indexOf(active) });
+ if (settings.tabs) store.set('tabs', { open: tabs.filter((t) => !t.quiet).map((t) => step(t).to ?? ''), at: tabs.filter((t) => !t.quiet).indexOf(active) });
 }
 const SHIELD = { good: ['lock', 'Checked against the chain'], part: ['lock', 'Partly checked'], wrong: ['warn', 'Stopped'], none: ['globe', 'Nothing to check'] };
 function drawBar() {
@@ -1558,12 +1891,13 @@ function drawBar() {
    drawBar();
   }, 'OK'));
  }
- document.title = to ? (active.title ? `${active.title} · ${to}` : to) : active.title || 'Doge browser';
+ document.title = active.quiet ? 'Private tab' : to ? (active.title ? `${active.title} · ${to}` : to) : active.title || 'Doge browser';
  drawTabs();
 }
 function show(tab, node) {
  tab.frame = node.tagName === 'IFRAME' ? node : null;
  tab.waiting = false;
+ if (tab === active) beat();
  tab.box.replaceChildren(node);
  tab.box.scrollTop = 0;
 }
@@ -1584,7 +1918,7 @@ function save(bytes, type, name) {
  setTimeout(() => URL.revokeObjectURL(url), 1000);
 }
 const isPage = (type) => /html|svg/i.test(type);
-function plain(file) {
+function plain(file, tab = null) {
  const type = file.type.split(';')[0];
  const [kind] = type.split('/');
  const url = URL.createObjectURL(new Blob([file.bytes], { type }));
@@ -1600,7 +1934,10 @@ function plain(file) {
   }
   return el('pre', text);
  }
- return el('div.page.message', el('h1', 'This is a file, not a page'), el('p', `${type || 'Unknown kind'}, ${file.bytes.length.toLocaleString()} bytes.`), button('.btn.main', () => save(file.bytes, type, file.id), 'Save the file'));
+ const can = tab ? addons.filter((a) => fits(a, type)) : [];
+ return el('div.page.message', el('h1', 'This is a file, not a page'), el('p', `${type || 'Unknown kind'}, ${file.bytes.length.toLocaleString()} bytes.`),
+  !can.length && el('p.soft', 'An add-on can open it. You can add one in Settings.'),
+  el('div.row', ...can.map((a) => button('.btn.main', () => go(tab, { to: openWith(a, file.id) }), `Open with ${a.title}`)), button('.btn', () => save(file.bytes, type, `${file.id}.${endingOf(type)}`), 'Save the file')));
 }
 const SIGNS = { true: ['✓', 'Proved'], null: ['–', 'Not checked'], false: ['✕', 'Wrong'] };
 function filesLine(files) {
@@ -1622,16 +1959,20 @@ function report(tab) {
   lines.push(...proof);
  }
  if (result.record?.pending) lines.push({ ok: null, text: 'This name was taken minutes ago. For about half an hour somebody who paid for it earlier can still win it.' });
+ if (tab.coin === true) lines.push({ ok: null, text: 'The coin that carries this name has moved since, says an explorer. The name was just sold or sent, or the index shows an old holder.' });
+ if (tab.coin === false) lines.push({ ok: true, text: 'That coin has not moved since, says an explorer that is not the index.' });
  const files = [...used.values()];
  if (files.length) lines.push(filesLine(files));
  if (usesHost) lines.push({ ok: null, text: 'This page loads more by itself while it runs. That part comes from the content host and is not checked.' });
- const states = lines.filter((l) => !l.who).map((l) => l.ok);
+ const states = [...lines.filter((l) => !l.who).map((l) => l.ok), ...(result.said?.[0]?.old ? [null] : [])];
  const hosts = [...new Set((result.said ?? []).map((s) => s.from))];
  const wanted = (isHandle(result.name ?? '') ? sources.handle : sources.index).length;
- if (hosts.length > 1) lines.push({ ok: true, text: `${hosts.length} indexes agree: ${hosts.join(', ')}.` });
+ const old = result.said?.[0]?.old;
+ if (old) lines.push({ ok: null, text: `No index answered. This is what ${hosts.join(' and ')} said on ${new Date(old).toLocaleString([], { dateStyle: 'medium', timeStyle: 'short' })}.` });
+ else if (hosts.length > 1) lines.push({ ok: true, text: `${hosts.length} indexes agree: ${hosts.join(', ')}.` });
  else if (hosts.length && wanted > 1) lines.push({ ok: null, text: `Only ${hosts[0]} answered. The other ${wanted > 2 ? 'indexes' : 'index'} did not, so nobody checked it for something it hides.` });
  else if (hosts.length) {
-  lines.push({ ok: null, text: `Only one index was asked: ${hosts[0]}. It can’t forge the holder’s signature, but it could hide an earlier claim of this name or a newer record. In Settings you can add an index run by somebody else to catch that.` });
+  lines.push({ ok: null, text: `Only one index was asked: ${hosts[0]}. It can’t forge the holder’s signature, but it could hide an earlier claim of this name, a newer record or a sale. In Settings you can add an index run by somebody else to catch that.` });
  }
  tab.proof = lines;
  tab.state = !lines.length ? 'none' : states.includes(false) ? 'wrong' : states.length && states.every((s) => s === true) ? 'good' : 'part';
@@ -1645,7 +1986,14 @@ async function load(tab, { choose = 0 } = {}) {
  const mine = (tab.turn = Math.abs(tab.turn) + 1);
  const now = () => tab.turn === mine;
  const here = step(tab);
- Object.assign(tab, { busy: true, note: null, proof: [], state: 'none', result: null, used: new Map(), usesHost: false, pages: [], page: null, here: null, title: '', icon: '' });
+ globalThis.speechSynthesis?.cancel();
+ if (tab.held) {
+  tab.held = false;
+  message(tab, 'This page was open when the browser stopped', `${here.to} may have been the reason, so it waits for you this time.`,
+   el('div.row', button('.btn.main', () => load(tab), 'Open it anyway'), button('.btn', () => go(tab, { page: 'home' }), 'Go to the start page')));
+  return;
+ }
+ Object.assign(tab, { now, busy: true, note: null, proof: [], state: 'none', result: null, used: new Map(), usesHost: false, coin: null, log: [], pages: [], page: null, here: null, title: '', icon: '' });
  if (tab === active) drawBar();
  const wait = setTimeout(() => {
   if (!now() || tab.box.firstChild) return;
@@ -1666,6 +2014,7 @@ async function load(tab, { choose = 0 } = {}) {
  if (tab === active) drawBar();
  else drawTabs();
  void proveRest(tab, now);
+ void watchCoin(tab, now);
 }
 function stop(tab) {
  tab.turn++;
@@ -1682,12 +2031,13 @@ const lockedIn = (tab) => {
 };
 const keepACopy = () => button('.btn', () => save(SELF, 'text/html', 'doge-browser.html'), 'Keep a copy of this browser');
 async function visit(tab, { to }, now, choose) {
+ const from = readerOf(tab);
  const address = parseAddress(to);
  if (!address) {
   return message(tab, 'That is not a Doge name', 'A name has a dot in it, like wizard.dog, or starts with @. You can also paste the id of an inscription.');
  }
  tab.here = address;
- const result = await openAddress(address, reader, choose);
+ const result = await openAddress(address, from, choose);
  if (!now()) return;
  tab.result = result;
  if (result.kind === 'disagree') return askWhich(tab, result);
@@ -1711,7 +2061,7 @@ async function draw(tab, address, now) {
  if (result.kind === 'unregistered') {
   report(tab);
   const website = !isHandle(result.name) && /\.(com|org|net|io|co|gov|edu|xyz|info|app|dev|lol|uk|de|fr)$/i.test(result.name);
-  return message(tab, `Nobody holds ${result.name}`, 'It is free to claim.', website && el('p', 'Looking for the ordinary website? ', outside(`https://${result.name}${address.path}`)));
+  return message(tab, `Nobody holds ${result.name}`, `It is free, as far as ${[...new Set(result.said.map((s) => s.from))].join(' and ')} can tell. Whoever inscribes the name first, as plain text and nothing else, holds it.`, website && el('p', 'Looking for the ordinary website? ', outside(`https://${result.name}${address.path}`)));
  }
  if (result.kind === 'link') {
   report(tab);
@@ -1723,17 +2073,25 @@ async function draw(tab, address, now) {
  }
  if (!result.id) {
   report(tab);
-  return message(tab, 'This site has no such page', address.path, button('.btn.main', () => go(tab, { to: result.name }), 'Go to its front page'));
+  return message(tab, 'This site has no such page', address.path, button('.btn.main', () => go(tab, { to: result.name ?? address.id }), 'Go to its front page'));
  }
+ const reader = readerOf(tab);
  const file = await reader.file(result.id);
  tab.used.set(result.id, file);
- const { fileAt, pages } = await siteFiles(result.site, reader);
+ const seen = (id) => void reader.file(id).then((f) => tab.used.set(id, f), () => undefined);
+ result.maps.forEach(seen);
+ const { fileAt, pages } = await siteFiles(result.site, reader, seen);
  tab.pages = pages;
- const node = isPage(file.type) ? await framed(tab, file, address, { fileAt, reader }) : plain(file);
+ const node = (await viewer(tab, file, `/content/${file.id}`, address, { fileAt, reader })) ?? plain(file, tab);
  if (!now()) return;
  report(tab);
  show(tab, node);
- if (tab.frame && !store.get('warned')) tab.note ??= { text: 'Sites here are made by whoever holds the name, not by this browser. Never type wallet words, keys or passwords into one.', then: () => store.set('warned', true) };
+ if (tab.frame && !store.get('warned')) tab.note ??= { text: 'Sites here are made by whoever holds the name, not by this browser. What you type can leave through a link you click. Never type wallet words, keys or passwords into one.', then: () => store.set('warned', true) };
+}
+function viewer(tab, file, ref, address, from) {
+ if (isPage(file.type)) return framed(tab, file, address, from);
+ const own = VIEWERS.find((v) => fits(v, file.type));
+ return own ? framed(tab, { type: 'text/html', bytes: new TextEncoder().encode(own.page(ref)) }, address, from) : null;
 }
 const savedKey = (tab) => {
  const r = tab.result?.record;
@@ -1748,27 +2106,43 @@ async function framed(tab, file, address, { fileAt, reader: from }) {
   contentHost: sources.content[0],
   used: tab.used,
   parse: (h) => new DOMParser().parseFromString(h, 'text/html'),
-  saved: step(tab).to ? store.get(savedKey(tab), {}) : (step(tab).site?.saved ?? {}),
+  saved: tab.quiet ? {} : step(tab).to ? store.get(savedKey(tab), {}) : (step(tab).site?.saved ?? {}),
  });
  Object.assign(tab, { page, source: html, title: page.title, icon: page.icon });
- return frame(page.html, page.title || address.name || 'Inscription', store.get('zoom', {})[address.name ?? address.id] ?? 1);
+ return frame(page.html, page.title || address.name || 'Inscription', zoomOf(address.name ?? address.id));
 }
 async function proveRest(tab, now) {
- for (const [id, f] of tab.used) {
-  if (f.checked !== 'start') continue;
-  const fine = await reader.proveWhole(id).catch(() => null);
+ if (tab.proving === tab.turn) return;
+ tab.proving = tab.turn;
+ const tried = new Set();
+ for (;;) {
+  const [id] = [...tab.used].find(([key, f]) => f.checked === 'start' && !tried.has(key)) ?? [];
+  if (!id) break;
+  tried.add(id);
+  const fine = await readerOf(tab).proveWhole(id).catch(() => null);
   if (!now()) return;
   if (fine === null) continue;
   report(tab);
   if (!fine) return message(tab, 'Stopped: a file does not match the chain', 'The host sent a different file from the one inscribed, so this page was closed.');
  }
+ tab.proving = 0;
+}
+async function watchCoin(tab, now) {
+ const { record, said, wrong } = tab.result ?? {};
+ if (!record || wrong || said?.[0]?.old) return;
+ const [txid, vout] = String(record.satpoint).split(':');
+ const moved = await readerOf(tab).spent(txid, Number(vout));
+ if (!now() || moved === null) return;
+ tab.coin = moved;
+ if (moved) tab.note = { bad: true, text: `${tab.result.name} has just moved, or the index shows an old holder. Don’t trust this page with anything yet.` };
+ report(tab);
 }
 async function profile(tab) {
  const { result } = tab;
  const r = result.record.records;
  const box = el('div.page.message');
  if (/^[0-9a-f]{64}i\d+$/.test(r.avatar ?? '')) {
-  const f = await reader.file(r.avatar).catch(() => null);
+  const f = await readerOf(tab).file(r.avatar).catch(() => null);
   if (f && /^image\//.test(f.type)) {
    tab.used.set(r.avatar, f);
    const img = plain(f);
@@ -1784,13 +2158,13 @@ async function profile(tab) {
  return box;
 }
 function remember(tab, to) {
- const known = favorites.find((f) => f.to === to);
+ const known = !tab.quiet && favorites.find((f) => f.to === to);
  const face = tab.icon.length < 8_000 ? tab.icon : '';
  if (known && tab.title && (known.title !== tab.title || known.icon !== face)) {
   Object.assign(known, { title: tab.title, icon: face });
   store.set('favorites', favorites);
  }
- if (!settings.history || !tab.result || ['unregistered', 'disagree'].includes(tab.result.kind)) return;
+ if (tab.quiet || !settings.history || !tab.result || ['unregistered', 'disagree'].includes(tab.result.kind)) return;
  visited = [{ to, title: tab.title, at: Date.now() }, ...visited.filter((v) => v.to !== to)].slice(0, 400);
  store.set('history', visited);
 }
@@ -1799,6 +2173,10 @@ const short = (list, many) => list.slice(0, many).map(tile);
 async function ownPage(tab, here, now) {
  if (here.page === 'home') {
   const places = el('div.tiles', tile({ to: 'wizard.dog', about: 'The first site on a name' }));
+  if (tab.quiet) {
+   return show(tab, el('div.page.message', el('h1', 'Private tab'), el('p', 'Nothing you open here is kept on this device: no history, no saved files, nothing a site wants to remember.'),
+    el('p.soft', 'Whoever you ask still sees the question: the index hears the name, and explorers hear which transactions you read. Running your own node keeps that with you too.')));
+  }
   const page = el('div.page',
    el('div.hero', shibe(), el('div', el('h1', 'The web, on Dogecoin'), el('p.soft', 'Type a Doge name, an @handle or an inscription id. Sites come from the chain and are checked here, on your device.'))),
    favorites.length && el('h2', 'Favorites'), favorites.length && el('div.tiles', ...short(favorites, 24)),
@@ -1828,7 +2206,7 @@ async function ownPage(tab, here, now) {
   if (!id) return message(tab, 'Your site has no such page', here.path, 'A site needs an index.html for its front page.');
   const file = await site.reader.file(id);
   tab.used.set(id, file);
-  const node = isPage(file.type) ? await framed(tab, file, tab.here, site) : plain(file);
+  const node = (await viewer(tab, file, here.path, tab.here, site)) ?? plain(file);
   if (!now()) return;
   tab.title ||= 'Your files';
   report(tab);
@@ -1858,26 +2236,25 @@ function shibe() {
 }
 let fresh = null;
 let offers = [];
-const lacks = (o) => Object.keys(HOLES).some((k) => o[k] && !sources[k].includes(o[k]));
+const lacks = (o) => Object.keys(HOLES).some((k) => o[k] && !sources[k].includes(o[k])) || (o.addon && !addons.some((a) => a.id === o.addon.id)) || (o.search && o.search !== settings.search);
 async function news(places, now) {
  try {
   const said = await readNews(reader);
   if (!said) return;
   if (said.places.length && now()) places.replaceChildren(...said.places.map(tile));
-  if (said.browser && store.get('own') !== said.browser) {
+  if (said.browser && said.version > VERSION) {
    const next = await reader.file(said.browser);
-   if (new TextDecoder().decode(next.bytes) === SELF) store.set('own', said.browser);
-   else if (next.checked === 'all' || (await reader.proveWhole(said.browser))) fresh = next;
+   if (next.checked === 'all' || (await reader.proveWhole(said.browser))) fresh = next;
   }
   if (fresh && now() && !store.get('later', []).includes(fresh.id)) {
    active.note = { text: 'A newer version of this browser is on the chain. This one keeps working, and the new one stays in the menu.', more: ['Save it', () => save(fresh.bytes, 'text/html', 'doge-browser.html')], then: () => store.set('later', [...store.get('later', []), fresh.id]) };
    drawBar();
   }
-  offers = said.indexes.filter(lacks);
+  offers = said.offers.filter(lacks);
   const unseen = offers.filter((o) => !store.get('offered', []).includes(o.title));
   if (unseen.length && now() && !active.note) {
    active.note = {
-    text: `There is another index to ask: ${unseen[0].title}. With two, one can’t hide something from you.`,
+    text: `New for this browser: ${unseen[0].title}. ${unseen[0].about}`,
     more: ['Look at it', () => go(active, { page: 'settings' })],
     then: () => store.set('offered', [...store.get('offered', []), ...unseen.map((o) => o.title)]),
    };
@@ -1893,6 +2270,7 @@ async function news(places, now) {
 const ASK = {
  index: ['Who holds a name', 'Indexes, one per line. Two run by different people catch each other’s mistakes.'], handle: ['Who holds an @handle', 'The same for @handles.'],
  tx: ['Transactions', 'Any explorer works, because the id proves the bytes.'], next: ['What spent a transaction', 'This is how a big file is followed to its end.'],
+ spent: ['Whether a name was sold since', 'Asked of somebody who is not the index, because an old answer would show who held it before.'],
  live: ['Live facts for pages', 'Some pages ask about the chain while they run, such as its height (/r/blockheight).'],
  content: ['Files too big for one transaction', 'Checked against the chain after they arrive.'],
 };
@@ -1900,6 +2278,20 @@ const apply = (next) => {
  store.set('sources', next);
  location.reload();
 };
+const keepAddons = () => store.set('addons', addons);
+function take(offer, tab) {
+ if (offer.addon) {
+  addons = [...addons.filter((a) => a.id !== offer.addon.id), offer.addon];
+  keepAddons();
+ }
+ if (offer.search) {
+  settings.search = offer.search;
+  keepSettings();
+ }
+ const next = withIndex(sources, offer);
+ if (JSON.stringify(next) !== JSON.stringify(sources)) apply(next);
+ else void load(tab);
+}
 function settingsPage(tab) {
  const check = (key, text) => {
   const box = Object.assign(el('input'), { type: 'checkbox', checked: settings[key], onchange: () => ((settings[key] = box.checked), keepSettings()) });
@@ -1915,33 +2307,67 @@ function settingsPage(tab) {
   start.value = settings.start;
   keepSettings();
  };
+ const search = Object.assign(el('input.text'), { value: settings.search, placeholder: 'find.doge/?q={words}' });
+ search.onchange = () => {
+  settings.search = goodSearch(search.value.trim()) ? search.value.trim() : '';
+  if (search.value.trim() && !settings.search) toast('That needs a Doge name with {words} in it.');
+  search.value = settings.search;
+  keepSettings();
+ };
+ const [adding, kinds] = [['Inscription id', 'Which page'], ['model/*, audio/midi', 'What it opens']].map(([placeholder, name]) => {
+  const box = Object.assign(el('input.text'), { placeholder });
+  box.setAttribute('aria-label', name);
+  return box;
+ });
  const areas = Object.fromEntries(Object.keys(ASK).map((k) => [k, Object.assign(el('textarea'), { value: sources[k].join('\n'), rows: Math.min(4, sources[k].length + 1), spellcheck: false })]));
  const said = el('span');
  said.setAttribute('role', 'status');
  return el('div.page', el('h1', 'Settings'), !disk && el('p.soft', 'This copy forgets everything when you close it. Keep a copy on your own disk to change that.'),
   el('h2', 'Looks'), theme,
   el('h2', 'New tabs open'), start,
+  el('h2', 'Search'), search, el('p.soft', 'A site that searches. What you type goes there when it is not a name.'),
   el('h2', 'Memory'), check('history', 'Remember the sites I open'), check('tabs', 'Open my tabs again next time'),
   el('p'), el('div.row',
    button('.btn', () => (store.keys().filter((k) => k.startsWith('site ')).forEach(store.drop), toast('Gone. Sites start fresh.')), 'Forget what sites saved'),
    button('.btn', () => (void shelf?.clear(), toast('Gone. Files are read from the chain again.')), 'Forget saved files'),
-   button('.btn', () => save(JSON.stringify({ favorites, settings, sources }, null, 2), 'application/json', 'doge-browser-backup.json'), 'Save a backup'),
+   button('.btn', () => save(JSON.stringify({ favorites, settings, sources, addons }, null, 2), 'application/json', 'doge-browser-backup.json'), 'Save a backup'),
    button('.btn', async () => {
     const [file] = await choose({ accept: '.json' });
     try {
      const b = JSON.parse(await file.text());
-     const fine = (Array.isArray(b.favorites) ? b.favorites : []).filter((f) => typeof f?.to === 'string' && parseAddress(f.to));
-     favorites = [...favorites, ...fine.filter((f) => !favorites.some((o) => o.to === f.to)).map((f) => ({ to: f.to, title: String(f.title ?? ''), icon: /^data:image\//.test(f.icon) ? f.icon : '' }))];
+     if (!b || typeof b !== 'object' || !(b.favorites || b.settings || b.sources)) throw new Error('not ours');
+     favorites = [...favorites, ...placesIn(b.favorites).filter((f) => !favorites.some((o) => o.to === f.to))];
+     addons = [...addons, ...listOf(b.addons).map(goodAddon).filter((a) => a && !addons.some((o) => o.id === a.id))];
+     if (b.settings) settings = settingsIn(b.settings);
      store.set('favorites', favorites);
-     toast(`${fine.length} favorites are back.`);
+     keepAddons();
+     keepSettings();
+     if (b.sources) apply(sourcesIn(b.sources));
+     else void load(tab);
     } catch {
      toast('That is not a backup of this browser.');
     }
    }, 'Read a backup')),
-  el('h2', 'Where to ask'), el('p.soft', 'This browser takes nobody’s word for it, but it has to ask somebody. Add your own node, or an index run by somebody else.'),
+  offers.some(lacks) && el('h2', 'Suggested'),
   ...offers.filter(lacks).map((o) => el('div.drop', el('b', o.title), o.about && el('p', o.about),
    ...Object.keys(HOLES).filter((k) => o[k]).map((k) => el('div.fact', el('span', ASK[k][0]), el('code', o[k]))),
-   el('p.soft', 'Suggested by the holder of the name this browser gets its news from. You decide.'), button('.btn', () => apply(withIndex(sources, o)), 'Add it'))),
+   o.addon && el('div.fact', el('span', 'Opens'), el('code', o.addon.opens.join(', '))), o.search && el('div.fact', el('span', 'Search'), el('code', o.search)),
+   el('p.soft', 'Suggested by the holder of the name this browser gets its news from. You decide.'), button('.btn', () => take(o, tab), 'Add it'))),
+  el('h2', 'Add-ons'), el('p.soft', 'An add-on is a page on the chain that opens other files: 3D models, music, or web pages in a new way. It runs in the same closed box as a site.'),
+  addons.length > 0 && el('ul.list', ...addons.map((a) => el('li', button('', () => go(tab, { to: a.id }), el('span', a.title), el('span.soft', a.opens.join(', '))), button('.btn', () => {
+   addons = addons.filter((b) => b !== a);
+   keepAddons();
+   void load(tab);
+  }, 'Remove')))),
+  el('p'), adding, el('p'), kinds, el('p'), button('.btn', async () => {
+   const id = parseAddress(adding.value)?.id;
+   const addon = goodAddon({ id, opens: kinds.value.toLowerCase().split(/[\s,]+/).filter(Boolean), title: 'Add-on' });
+   if (!addon) return toast('That needs an inscription id, and kinds like model/* or audio/midi.');
+   const page = await reader.file(id).catch(() => null);
+   addon.title = (page && new DOMParser().parseFromString(new TextDecoder().decode(page.bytes), 'text/html').title.trim().slice(0, 60)) || `Add-on ${id.slice(0, 8)}`;
+   take({ addon }, tab);
+  }, 'Add an add-on'),
+  el('h2', 'Where to ask'), el('p.soft', 'This browser takes nobody’s word for it, but it has to ask somebody. Add your own node, or an index run by somebody else.'),
   ...Object.entries(ASK).flatMap(([k, [title, why]]) => {
    const l = el('label', el('b', title), el('div.soft', why));
    areas[k].setAttribute('aria-label', title);
@@ -1957,7 +2383,8 @@ function settingsPage(tab) {
     }
    }
    apply(next);
-  }, 'Save'), button('.btn', () => apply(DEFAULTS), 'Put back the defaults'), said));
+  }, 'Save'), button('.btn', () => apply(DEFAULTS), 'Put back the defaults'), said),
+  el('h2', 'About'), el('p.soft', `Doge browser, version ${VERSION}. One file, public domain. How it checks things: github.com/jonheaven/dns`));
 }
 function choose({ accept = '', folder = false } = {}) {
  return new Promise((done) => {
@@ -2066,7 +2493,7 @@ const SHEETS = {
    r && el('div.fact', el('span', 'Holder'), el('code', r.owner ?? 'nobody')),
    r && el('div.fact', el('span', 'Claimed in'), el('code', r.claim)),
    active.used?.size > 0 && el('div.fact', el('span', 'Files'), el('span', `${active.used.size}, ${[...active.used.values()].reduce((n, f) => n + f.bytes.length, 0).toLocaleString()} bytes`)),
-   active.frame && el('p.soft', 'A site runs in a box of its own. It can’t see your other tabs, your files or a wallet, and it can’t send what you type to a server of its own. Still, never type wallet words, keys or passwords into one.'),
+   active.frame && el('p.soft', 'A site runs in a box of its own. It can’t see your other tabs, your files or a wallet. What you type into it can still leave through a link you click, so never type wallet words, keys or passwords into one.'),
    r?.owner && button('.btn', () => openSheet('pay'), `Send DOGE to ${name}`),
   ];
  },
@@ -2075,11 +2502,11 @@ const SHEETS = {
   const site = active.frame || active.used?.size;
   const zoom = store.get('zoom', {});
   const key = active.here?.name ?? active.here?.id;
-  const out = el('output', `${Math.round((zoom[key] ?? 1) * 100)}%`);
+  const out = el('output', `${Math.round(zoomOf(key) * 100)}%`);
   const scale = (by) => () => {
-   const next = by ? Math.min(3, Math.max(0.3, Math.round(((zoom[key] ?? 1) + by) * 10) / 10)) : 1;
+   const next = by ? Math.min(3, Math.max(0.3, Math.round((zoomOf(key) + by) * 10) / 10)) : 1;
    zoom[key] = next;
-   store.set('zoom', zoom);
+   if (!active.quiet) store.set('zoom', zoom);
    out.textContent = `${Math.round(next * 100)}%`;
    if (active.frame) active.frame.style.zoom = next === 1 ? '' : next;
   };
@@ -2089,6 +2516,7 @@ const SHEETS = {
   plus.setAttribute('aria-label', 'Bigger');
   return [
    item('plus', 'New tab', () => newTab(), 'Alt T'),
+   item('quiet', 'New private tab', () => newTab('', { quiet: true })),
    closed.length > 0 && item('undo', 'Reopen closed tab', reopen),
    matchMedia('(max-width:640px)').matches && item('forward', 'Forward', () => move(active, 1)),
    matchMedia('(max-width:640px)').matches && item('reload', 'Reload', () => load(active)),
@@ -2098,14 +2526,18 @@ const SHEETS = {
    active.frame && el('div.zoom', el('span', 'Zoom'), minus, out, plus),
    item('full', 'Full screen', fullScreen),
    active.pages?.length > 1 && item('pages', `Pages of this site (${active.pages.length})`, () => openSheet('pages')),
+   active.result?.record && item('clock', 'Earlier versions', () => openSheet('past')),
+   ...(kindNow() ? addons.filter((a) => fits(a, kindNow().type)).map((a) => item('box', `Open with ${a.title}`, () => go(active, { to: openWith(a, kindNow().id) }))) : []),
    here.to && item('share', 'Share', () => openSheet('share')),
    active.result?.record?.owner && item('coin', `Send DOGE to ${active.here.name}`, () => openSheet('pay')),
+   globalThis.speechSynthesis && (active.frame && active.page || active.box.querySelector('pre')) && (speechSynthesis.speaking ? item('voice', 'Stop reading', () => speechSynthesis.cancel()) : item('voice', 'Read it to me', readAloud)),
+   active.log?.length > 0 && item('warn', `Problems on this page (${active.log.length})`, () => openSheet('log')),
    site && el('hr'),
-   site && item('save', active.page ? 'Save this page' : 'Save this file', () => {
-    const [file] = active.used.values();
+   site && item('save', isPage(mainFile()?.type ?? '') ? 'Save this page' : 'Save this file', () => {
+    const file = mainFile();
     const type = file.type.split(';')[0];
     const name = (active.here.name ?? 'inscription').replace(/[^\p{L}\p{N}.-]/gu, '_');
-    if (active.page) save(active.page.save, 'text/html', `${name}.html`);
+    if (isPage(type)) save(active.page.save, 'text/html', `${name}.html`);
     else save(file.bytes, type, `${name}.${endingOf(type)}`);
    }),
    active.frame && active.page && item('print', 'Print', () => active.frame.contentWindow.postMessage({ dogePrint: true }, '*')),
@@ -2124,13 +2556,31 @@ const SHEETS = {
   closeSheet();
   follow(active, encodeURI(p).replaceAll('?', '%3F').replaceAll('#', '%23'), false);
  }, el('span', p)))))],
+ log: () => [el('h2', 'Problems on this page'), el('p.soft', 'For whoever makes this site.'), el('ul.list', ...active.log.map((l) => el('li', el('code.addr', l))))],
+ past() {
+  const { name } = active.here;
+  const tab = active;
+  const box = el('div', el('p.soft', 'Reading the chain…'));
+  olderSites(name, readerOf(tab)).then((sites) => {
+   if (!sites.length) return box.replaceChildren(el('p', 'This name never showed a site.'));
+   const day = (s) => (s.at ? new Date(s.at).toLocaleDateString([], { dateStyle: 'long' }) : `Block ${s.height.toLocaleString()}`);
+   box.replaceChildren(el('ul.list', ...sites.map((s) => el('li', button('', () => {
+    closeSheet();
+    go(tab, { to: s.site });
+   }, el('span', day(s)), s.site === tab.result?.record?.records.site && el('span.soft', 'now'))))), el('p'),
+   el('p.soft', 'Nothing on the chain is ever lost, so an old version opens the way it was. An earlier holder may have made it.'));
+  }).catch((e) => box.replaceChildren(el('p', e.message)));
+  return [el('h2', `Earlier versions of ${name}`), box];
+ },
  tabs: () => [el('h2', 'Tabs'), el('ul.list', ...tabs.map((t) => {
   const x = button('.tool', () => (closeTab(t), openSheet('tabs')), icon('stop'));
   x.setAttribute('aria-label', `Close ${nameOf(t)}`);
-  return el('li', button('', () => (closeSheet(), select(t)), mark(t), el('span', nameOf(t))), x);
+  return el('li', button('', () => (closeSheet(), select(t)), mark(t), el('span', t.quiet ? `${nameOf(t)} (private)` : nameOf(t))), x);
  })), el('p'), button('.btn.main', () => (closeSheet(), newTab()), 'New tab')],
  share() {
   const link = shareLink();
+  const site = active.result?.site ?? active.result?.id;
+  const fixed = active.here?.name && site ? addressText({ id: site, path: active.result.site ? active.here.path : '/' }) : null;
   let code = null;
   try {
    code = qr(link);
@@ -2138,13 +2588,18 @@ const SHEETS = {
   }
   return [el('h2', step().to), code, el('p.soft', 'The link opens this page in the Doge browser, in any web browser.'), el('div.row',
    button('.btn.main', () => copy(link), 'Copy the link'), button('.btn', () => copy(step().to), 'Copy the name'),
+   fixed && fixed !== step().to && button('.btn', () => copy(`${link.split('#')[0]}#${encodeURI(fixed)}`), 'Copy a link to this version, forever'),
    navigator.share && button('.btn', () => navigator.share({ title: active.title || step().to, url: link }).catch(() => undefined), 'Share…'))];
  },
  pay() {
   const { record } = active.result;
   const { name } = active.here;
   const box = el('div', el('p.soft', 'Checking the address…'));
-  void provePayTo(name, record, reader).then(({ address, ok, text }) => {
+  const again = newReader(null);
+  again.answers(name).then((said) => {
+   if (disagreement(said) || said[0].record?.owner !== record.owner) return { ok: false, text: 'The holder of this name changed, or the indexes disagree about it. Reload the page first.' };
+   return provePayTo(name, said[0].record, again);
+  }).catch(() => ({ ok: false, text: 'Nobody could say right now who holds this name, so no address is shown. Try again when you are connected.' })).then(({ address, ok, text }) => {
    if (!address || ok === false) return box.replaceChildren(el('p', text));
    const amount = Object.assign(el('input.text'), { type: 'text', inputMode: 'decimal', placeholder: 'Any amount' });
    amount.setAttribute('aria-label', 'Amount in DOGE');
@@ -2166,6 +2621,23 @@ const SHEETS = {
   return [el('h2', `Send DOGE to ${name}`), box];
  },
 };
+const mainFile = () => [...(active.used?.values() ?? [])][0];
+const kindNow = () => {
+ const { id } = active.result ?? {};
+ return id && !id.startsWith('disk:') && active.used.has(id) ? { id, type: active.used.get(id).type } : null;
+};
+function readAloud() {
+ const text = active.box.querySelector('pre')?.textContent;
+ if (text) return say(text);
+ active.reading = true;
+ active.frame.contentWindow.postMessage({ dogeRead: true }, '*');
+}
+function say(text) {
+ speechSynthesis.cancel();
+ const parts = text.slice(0, 100_000).match(/[^.!?\n]{1,240}[.!?]*/g)?.filter((s) => s.trim()) ?? [];
+ if (!parts.length) return toast('There is nothing to read here.');
+ for (const s of parts) speechSynthesis.speak(new SpeechSynthesisUtterance(s));
+}
 function toggleStar() {
  const { to } = step();
  favorites = favorites.some((f) => f.to === to) ? favorites.filter((f) => f.to !== to) : [...favorites, { to, title: active.title, icon: active.icon.length < 8_000 ? active.icon : '' }];
@@ -2194,21 +2666,22 @@ function follow(tab, ref, asTab) {
   return toast('That link leaves the chain. Nothing opened? ', a);
  }
  if (step(tab).page === 'disk' && where.to.startsWith(tab.here.name)) return go(tab, { ...step(tab), path: parseAddress(where.to.replace(tab.here.name, 'a.b')).path });
- if (asTab && touched) newTab(where.to);
+ if (asTab && touched) newTab(where.to, { quiet: tab.quiet });
  else go(tab, { to: where.to });
 }
 const HANDLERS = {
- async dogeGet(tab, { dogeGet: ref, n }, source) {
+ async dogeGet(tab, { dogeGet: ref, n, as }, source) {
   let got = { status: 0 };
   try {
    if (/^\/r\//.test(ref)) {
-    got = await reader.more(ref);
+    got = await readerOf(tab).more(ref);
     tab.usesHost = true;
    } else {
-    const f = await tab.page.load(ref);
+    const f = await tab.page.load(String(ref), as);
     got = f ? { status: 200, type: f.type, bytes: f.bytes } : { status: 404, type: 'text/plain', bytes: new Uint8Array() };
    }
    if (tab.page) report(tab);
+   if (!tab.busy) void proveRest(tab, tab.now);
   } catch {
   }
   source.postMessage({ n, ...got }, '*');
@@ -2218,9 +2691,22 @@ const HANDLERS = {
   report(tab);
  },
  dogeSave(tab, { dogeSave: data }) {
-  if (!data || typeof data !== 'object' || JSON.stringify(data).length > 500_000) return;
+  if (tab.quiet || !data || typeof data !== 'object' || JSON.stringify(data).length > 500_000) return;
   if (step(tab).site) step(tab).site.saved = data;
   if (step(tab).to) store.set(savedKey(tab), Object.fromEntries(Object.entries(data).map(([k, v]) => [k, String(v)])));
+ },
+ dogeLog(tab, { dogeLog: text }) {
+  if (tab.log.length < 50 && !tab.log.includes(String(text))) tab.log.push(String(text).slice(0, 300));
+ },
+ dogeTitle(tab, { dogeTitle: text }) {
+  tab.title = String(text).trim().replace(/\s+/g, ' ').slice(0, 80) || tab.title;
+  if (tab === active) drawBar();
+  else drawTabs();
+ },
+ dogeText(tab, { dogeText: text }) {
+  if (!tab.reading) return;
+  tab.reading = false;
+  say(String(text));
  },
  dogeOpen: (tab, m) => follow(tab, String(m.dogeOpen), m.tab === true),
  dogePath(tab, m) {
@@ -2239,7 +2725,8 @@ addEventListener('message', (e) => {
 const intend = (typed) => {
  const at = parseAddress(typed);
  if (at) return addressText(at);
- return /^[^\s./?#@]+$/u.test(typed) ? `${typed.toLowerCase()}.doge` : typed;
+ if (/^[^\s./?#@]+$/u.test(typed)) return `${typed.toLowerCase()}.doge`;
+ return typed && settings.search ? settings.search.replace('{words}', encodeURIComponent(typed)) : typed;
 };
 let hints = [];
 let picked = -1;
@@ -2287,7 +2774,8 @@ $('back').onclick = () => move(active, -1);
 $('forward').onclick = () => move(active, 1);
 $('reload').onclick = () => {
  if (active.busy) return stop(active);
- reader = makeReader(sources, (...a) => fetch(...a), shelf);
+ reader = newReader();
+ hushed = newReader(null);
  void load(active);
 };
 $('new').onclick = () => newTab();
@@ -2302,10 +2790,25 @@ addEventListener('keydown', (e) => {
  const run = KEYS[e.code] ?? (/^Digit[1-9]$/.test(e.code) && tabs[e.code.slice(5) - 1] ? () => select(tabs[e.code.slice(5) - 1]) : null);
  if (run) (e.preventDefault(), run());
 });
+const BEAT = 2_000;
+const noted = store.get('running');
+let noting = false;
+const stuck = noted && Date.now() - Number(noted.at) > 2 * BEAT ? noted.to : null;
+function beat(leaving = false) {
+ const runs = !leaving && !document.hidden && active?.frame && step().to && !active.quiet;
+ if (runs) store.set('running', { to: step().to, at: Date.now() });
+ else if (noting) store.drop('running');
+ noting = Boolean(runs);
+}
+setInterval(beat, BEAT, false);
+addEventListener('pagehide', () => beat(true));
+document.addEventListener('visibilitychange', () => beat());
 const last = settings.tabs ? store.get('tabs', null) : null;
 const first = readHash();
-for (const to of last?.open ?? []) if (to || !first) newTab(to, { show: false });
+for (const to of listOf(last?.open).filter((t) => typeof t === 'string').slice(0, 40)) if (to || !first) newTab(to, { show: false });
+if (first && !tabs.some((t) => step(t).to === first)) newTab(first, { show: false });
+for (const t of tabs) t.held = Boolean(stuck) && step(t).to === stuck;
 const mine = first ? tabs.find((t) => step(t).to === first) : tabs[last?.at] ?? tabs[0];
 if (mine) select(mine);
-else newTab(first || settings.start);
+else newTab(settings.start);
 </script></body></html>

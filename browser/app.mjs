@@ -2,6 +2,9 @@
 import { openName, parseSiteMap, findFile } from '../reference/resolve.mjs';
 import { checkRecordWriter, claimsName, dnsBody, lookKey, looseCommas, lowerName, paysAddress, readInscription, readTx, recordText } from '../reference/verify.mjs';
 
+/** The number of this file. News about a newer one has to have a higher number. */
+export const VERSION = 1;
+
 /** Where to ask. Anyone can change these in the page, and add more. Nothing they answer is taken on trust. */
 export const DEFAULTS = {
   // Who holds a name and which records it has. Indexes run by different people are what make a lie easy to spot.
@@ -12,23 +15,29 @@ export const DEFAULTS = {
   tx: ['https://doginals.lol/api/indexer/api/tx/{txid}/raw', 'https://api.blockcypher.com/v1/doge/main/txs/{txid}?includeHex=true&limit=1'],
   // Which transactions a big file runs over: the whole list, or which one spent another one's first output.
   next: ['https://doginals.lol/api/indexer/api/tx/{txid}/parts', 'https://api.blockcypher.com/v1/doge/main/txs/{txid}?limit=1'],
-  // Files too big for one transaction.
+  // Whether a coin was spent since. On purpose not the index's own word: an old answer would show who held a name before.
+  spent: ['https://api.blockcypher.com/v1/doge/main/txs/{txid}?outstart={vout}&limit=1', 'https://api.blockchair.com/dogecoin/dashboards/transaction/{txid}#{vout}'],
   // Facts about the chain that a running page asks for, such as /r/blockheight.
   live: ['https://doginals.lol/api/indexer{path}'],
-  content: ['https://doginals.lol/content/{id}'],
+  // Files too big for one transaction.
+  content: ['https://doginals.lol/content/{id}', 'https://cdn.doggy.market/content/{id}'],
 };
 /**
  * Where news about this browser comes from: a page on a name, and the address that has to hold the name and sign it.
  * If the name is ever sold, the buyer can't use it. News never changes a copy by itself. It is a JSON file:
- * { "browser": "<inscription id of the newest version>", "places": [{ "open": "wizard.dog", "title": "…", "about": "…" }],
- *   "indexes": [{ "title": "…", "about": "…", "index": "https://…/{name}", "handle": "https://…/{name}" }] }
- * An index is a suggestion. It is asked only after the visitor adds it.
+ * { "version": 2, "browser": "<inscription id of that version>", "places": [{ "open": "wizard.dog", "title": "…", "about": "…" }],
+ *   "offers": [{ "title": "…", "about": "…", "index": "https://…/{name}", "handle": "https://…/{name}" },
+ *              { "title": "…", "id": "<inscription id of an add-on>", "opens": ["model/*"] }, { "title": "…", "search": "find.doge/?q={words}" }] }
+ * An offer is a suggestion. It does nothing until the visitor adds it.
  */
 export const NEWS = { page: 'wizard.dog/browser.json', from: 'DDMg44HLnLCHsjdviuxfLsqvUJUG7Rmrat' };
 const INSCRIPTION_ID = /^[0-9a-f]{64}i\d+$/;
 const WAIT = 20_000;
 /** Explorers that are free to use allow about a hundred questions an hour, so the longest files are not followed. */
-const MOST_PARTS = 60;
+const MOST_STEPS = 60;
+/** An index that lists them all at once costs one question, so then only the size counts. */
+const MOST_PARTS = 10_000;
+const MOST_BYTES = 60_000_000;
 const words = (bytes) => new TextDecoder().decode(bytes);
 const hostOf = (url) => url.split('/')[2] ?? url;
 
@@ -46,21 +55,56 @@ export function makeReader(sources, get, shelf = null) {
     }
     return kept.get(key);
   };
-  const ask = async (url) => {
-    const stop = new AbortController();
-    const timer = setTimeout(() => stop.abort(), WAIT);
+  /** One question, asked again when the connection drops. It gives up when nothing arrives for a while. */
+  const ask = async (url, how = {}) => {
+    for (let tries = 2; ;) {
+      const stop = new AbortController();
+      let timer;
+      const alive = () => {
+        clearTimeout(timer);
+        timer = setTimeout(() => stop.abort(), WAIT);
+      };
+      try {
+        alive();
+        const res = await get(url, { signal: stop.signal, credentials: 'omit', referrerPolicy: 'no-referrer', ...how });
+        const pieces = [];
+        let size = 0;
+        const from = res.body?.getReader();
+        while (from) {
+          const { done, value } = await from.read();
+          if (done) break;
+          alive();
+          pieces.push(value);
+          size += value.length;
+          if (size > MOST_BYTES) stop.abort();
+          stop.signal.throwIfAborted();
+        }
+        const bytes = new Uint8Array(size);
+        pieces.reduce((at, piece) => (bytes.set(piece, at), at + piece.length), 0);
+        return { ok: res.ok, status: res.status, type: res.headers.get('content-type') ?? '', bytes, json: () => JSON.parse(words(bytes)) };
+      } catch (e) {
+        if (!--tries || stop.signal.aborted) throw e;
+        await new Promise((done) => setTimeout(done, 300));
+      } finally {
+        clearTimeout(timer);
+      }
+    }
+  };
+  /** Who holds something can change any minute, so the answer never comes from the cache of the browser around this one. */
+  const NOW = { cache: 'no-store' };
+  /** What this device kept. Its storage may stall, and then the network is asked. */
+  const shelved = async (key) => {
     try {
-      return await get(url, { signal: stop.signal, credentials: 'omit', referrerPolicy: 'no-referrer' });
-    } finally {
-      clearTimeout(timer);
+      return await Promise.race([shelf.get(key), new Promise((_, no) => setTimeout(no, 1_000))]);
+    } catch {
+      return undefined;
     }
   };
 
   /** A transaction whose bytes hash to the id, from whoever has it. */
   const tx = (txid) => once(`tx ${txid}`, async () => {
     try {
-      // A device's storage may stall. Then the network is asked.
-      const found = readTx(await Promise.race([shelf.get(txid), new Promise((_, no) => setTimeout(no, 1_000))]));
+      const found = readTx(await shelved(txid));
       if (found.id === txid) return found;
     } catch {
       // Not kept here yet.
@@ -69,7 +113,7 @@ export function makeReader(sources, get, shelf = null) {
       try {
         const res = await ask(url.replace('{txid}', txid));
         if (!res.ok) continue;
-        const body = await res.text();
+        const body = words(res.bytes);
         const hex = body.trim().startsWith('{') ? JSON.parse(body).hex : body.trim();
         const found = readTx(hex);
         if (found.id !== txid) continue;
@@ -91,10 +135,10 @@ export function makeReader(sources, get, shelf = null) {
       try {
         const res = await ask(url.replace('{id}', id));
         if (!res.ok) continue;
-        const bytes = new Uint8Array(await res.arrayBuffer());
+        const { bytes } = res;
         // The start of a big file is known from the chain. A host that sends another one is wrong about this file.
         if (first && !first.body.every((b, i) => b === bytes[i])) continue;
-        return { id, type: first?.type || res.headers.get('content-type') || '', bytes, checked: first ? 'start' : 'no' };
+        return { id, type: first?.type || res.type, bytes, checked: first ? 'start' : 'no' };
       } catch {
         // The next one may have it.
       }
@@ -105,17 +149,18 @@ export function makeReader(sources, get, shelf = null) {
     throw new Error(`Nobody asked has the file ${id.slice(0, 8)}…`);
   });
 
+  const askNext = (url, about) => once(`next ${url} ${about}`, async () => {
+    const res = await ask(url.replace('{txid}', about));
+    if (!res.ok) throw new Error('no answer');
+    return res.json();
+  });
   /** The transaction a big file goes on in. A wrong answer is no use to anyone: the next piece has to spend this one. */
   const after = async (txid, first) => {
     for (const url of sources.next) {
       // An index can list every part at once. An explorer knows one step at a time.
       for (const about of new Set([first, txid])) {
         try {
-          const said = await once(`next ${url} ${about}`, async () => {
-            const res = await ask(url.replace('{txid}', about));
-            if (!res.ok) throw new Error('no answer');
-            return res.json();
-          });
+          const said = await askNext(url, about);
           const next = said.txids ? said.txids[said.txids.indexOf(txid) + 1]
             : about !== txid ? null
             : said.outputs ? said.outputs[0]?.spent_by : said.txid;
@@ -130,11 +175,26 @@ export function makeReader(sources, get, shelf = null) {
   };
   /** A big file, followed through all its transactions. */
   const gather = (id) => once(`whole ${id}`, async () => {
-    const parts = [await tx(id.slice(0, 64))];
+    const start = id.slice(0, 64);
+    const lists = [() => shelved(`parts ${start}`), ...sources.next.map((url) => async () => (await askNext(url, start)).txids)];
+    for (const list of lists) {
+      try {
+        const ids = await list();
+        if (!Array.isArray(ids) || ids[0] !== start || ids.length > MOST_PARTS || !ids.every((t) => /^[0-9a-f]{64}$/.test(t))) continue;
+        const read = readInscription(await several(ids, tx));
+        if (!read || read.left) continue;
+        shelf?.put(`parts ${start}`, ids);
+        return read;
+      } catch {
+        // Another one may know better.
+      }
+    }
+    // Nobody has the whole list. Then one step at a time.
+    const parts = [await tx(start)];
     for (;;) {
       const read = readInscription(parts);
       if (!read.left) return read;
-      const next = parts.length < MOST_PARTS && (await after(parts.at(-1).id, parts[0].id));
+      const next = parts.length < MOST_STEPS && (await after(parts.at(-1).id, parts[0].id));
       if (!next) throw new Error('The rest of the file could not be followed.');
       parts.push(await tx(next));
       if (readInscription(parts).left === read.left) throw new Error('The rest of the file could not be followed.');
@@ -152,17 +212,54 @@ export function makeReader(sources, get, shelf = null) {
   /** What the resolver asks for: the text of an inscription that may be a site map. */
   const content = async (id) => {
     const f = await file(id);
-    return isText(f.type) && f.bytes.length < 800_000 ? words(f.bytes) : null;
+    const said = isText(f.type) && f.bytes.length < 800_000 ? words(f.bytes) : null;
+    // A map says which files are the site, so a host that changes one could show other pages. It is checked to its end first.
+    if (f.checked === 'start' && said && parseSiteMap(said) && (await proveWhole(id).catch(() => null)) === false) {
+      throw new Error('The list of this site’s pages does not match the chain. The host sent something else.');
+    }
+    return said;
   };
+
+  /** Whether a coin was spent since: true, false, or null when nobody asked could say. */
+  const spent = (txid, vout) => once(`spent ${txid} ${vout}`, async () => {
+    if (!/^[0-9a-f]{64}$/.test(txid) || !Number.isInteger(vout)) throw new Error('Not a coin.');
+    for (const url of sources.spent ?? []) {
+      try {
+        const res = await ask(url.replace('{txid}', txid).replace('{vout}', vout), NOW);
+        if (!res.ok) continue;
+        const said = res.json();
+        const out = said.data?.[txid]?.outputs?.find((o) => o.index === vout);
+        const answer = said.outputs?.[0] ? Boolean(said.outputs[0].spent_by) : (out?.is_spent ?? said.spent);
+        if (typeof answer === 'boolean') return answer;
+      } catch {
+        // The next one may know.
+      }
+    }
+    throw new Error('Nobody could say.');
+  }).catch(() => null);
+
+  /** What an index says happened to a name: [{ type, inscriptionId, height, timestamp }], oldest first. */
+  const past = (name) => once(`past ${name}`, async () => {
+    for (const url of sources[isHandle(name) ? 'handle' : 'index']) {
+      try {
+        const res = await ask(`${url.replace('{name}', encodeURIComponent(name))}/history`);
+        const { events } = res.ok ? res.json() : {};
+        if (Array.isArray(events)) return events;
+      } catch {
+        // The next one may know.
+      }
+    }
+    throw new Error('None of the indexes could say what this name was before.');
+  });
 
   /** What every index says about a name: [{ from, record }], record null when it says nobody holds it. */
   const answers = (name) => once(`name ${name}`, async () => {
     const all = await Promise.all(sources[isHandle(name) ? 'handle' : 'index'].map(async (url) => {
       try {
-        const res = await ask(url.replace('{name}', encodeURIComponent(name)));
+        const res = await ask(url.replace('{name}', encodeURIComponent(name)), NOW);
         if (res.status === 404) return { from: hostOf(url), record: null };
         if (!res.ok) return null;
-        const body = await res.json();
+        const body = res.json();
         const r = 'record' in body ? body.record : body;
         if (!r) return { from: hostOf(url), record: null };
         return {
@@ -184,17 +281,23 @@ export function makeReader(sources, get, shelf = null) {
       }
     }));
     const said = all.filter(Boolean);
-    if (!said.length) throw new Error('None of the indexes answered. Check your connection, or add another index under “Where to ask”.');
-    return said;
+    if (said.length) {
+      shelf?.put(`name ${name}`, { at: Date.now(), said });
+      return said;
+    }
+    // Without a connection, or without an index: what was true the last time.
+    const before = await shelved(`name ${name}`);
+    if (before?.said?.length) return before.said.map((s) => ({ ...s, old: before.at }));
+    throw new Error('None of the indexes answered. Check your connection, or add another index under “Where to ask”.');
   });
 
   /** What a running page asks about the chain, such as `/r/blockheight`. The host's word, nothing more. */
   const more = async (path) => {
-    if (!/^\/r\/[\w@:/-]+$/.test(path)) return { status: 404, type: 'text/plain', bytes: new Uint8Array() };
+    if (!/^\/r\/[\w@:/.%~-]+$/.test(path) || /\.\.|%2e|%2f|%5c/i.test(path)) return { status: 404, type: 'text/plain', bytes: new Uint8Array() };
     for (const url of sources.live) {
       try {
         const res = await ask(url.replace('{path}', path));
-        return { status: res.status, type: res.headers.get('content-type') ?? '', bytes: new Uint8Array(await res.arrayBuffer()) };
+        return { status: res.status, type: res.type, bytes: res.bytes };
       } catch {
         // The next one may know.
       }
@@ -202,8 +305,28 @@ export function makeReader(sources, get, shelf = null) {
     throw new Error('Nobody asked could answer.');
   };
 
-  return { tx, file, proveWhole, content, answers, more };
+  return { tx, file, proveWhole, content, answers, spent, past, more };
 }
+
+/** Runs a few at a time, and keeps the order. */
+async function several(list, run) {
+  const out = [];
+  let at = 0;
+  await Promise.all(Array.from({ length: 6 }, async () => {
+    while (at < list.length) {
+      const i = at++;
+      try {
+        out[i] = await run(list[i]);
+      } catch (e) {
+        at = list.length;
+        throw e;
+      }
+    }
+  }));
+  return out;
+}
+/** What `run` says, or null when it takes too long. */
+const soon = (run, ms) => Promise.race([run, new Promise((done) => setTimeout(done, ms, null))]);
 
 /** From this block a name's records need the lock that fixes every byte of them (spec §5.8). */
 const LOCK_FROM = 6_550_000;
@@ -244,6 +367,26 @@ export function disagreement(said) {
   return said.some((s) => key(s) !== key(said[0]));
 }
 
+/** The site a record sets. A record that is a site map itself is its own site. */
+const siteIn = (body, id) => (recordText(body, 'site', 'relay', 'insc', 'html') ?? (parseSiteMap(JSON.stringify(body)) ? id : undefined))?.trim().toLowerCase();
+
+/**
+ * The sites a name has shown, newest first: [{ site, height, at }]. Which records there are is the index's word. What
+ * each one says is read from the chain, and an inscription can't change, so an old site opens the way it was.
+ */
+export async function olderSites(name, reader) {
+  const sites = [];
+  const events = (await reader.past(name)).filter((e) => INSCRIPTION_ID.test(e?.inscriptionId ?? '')).slice(-80);
+  const files = await several(events, (e) => reader.file(e.inscriptionId).catch(() => null));
+  for (const [i, e] of events.entries()) {
+    const file = files[i];
+    const body = file && recordBody(words(file.bytes), name);
+    const site = body && siteIn(body, e.inscriptionId);
+    if (INSCRIPTION_ID.test(site ?? '') && site !== sites.at(-1)?.site) sites.push({ site, height: Number(e.height) || 0, at: Number(e.timestamp) * 1000 || 0 });
+  }
+  return sites.reverse();
+}
+
 /**
  * Prove what one index said about a name. Each line: { ok, text }. ok: true proved, null could not be checked here,
  * false the index is wrong, and then nothing it said may be shown.
@@ -262,7 +405,7 @@ export async function proveName(name, record, reader) {
   try {
     const [txid, vout] = String(satpoint).split(':');
     const paid = paysAddress(await reader.tx(txid), Number(vout), owner);
-    lines.push({ ok: paid, text: paid ? `The coin that carries it belongs to ${owner}.` : 'The coin that carries it belongs to somebody else.' });
+    lines.push({ ok: paid, text: paid ? `The coin that carries it was paid to ${owner}.` : 'The coin that carries it belongs to somebody else.' });
   } catch (e) {
     lines.push({ ok: null, text: `The holder could not be checked. ${e.message}` });
   }
@@ -276,9 +419,7 @@ export async function proveName(name, record, reader) {
     if (!signed.signed || !body) {
       return [...lines, { ok: false, text: 'The holder’s key did not sign this record.' }];
     }
-    const site = recordText(body, 'site', 'relay', 'insc', 'html');
-    const own = site === undefined && parseSiteMap(JSON.stringify(body)) ? config : undefined;
-    const setsIt = records.url ? recordText(body, 'url', 'website') !== undefined : (site ?? own)?.trim().toLowerCase() === records.site;
+    const setsIt = records.url ? recordText(body, 'url', 'website') !== undefined : siteIn(body, config) === records.site;
     if (!setsIt) lines.push({ ok: null, text: 'The holder signed the newest record, but an older one set the site.' });
     else if (signed.bound) lines.push({ ok: true, text: 'The holder’s key signed the record that sets this site, every byte of it.' });
     else if (record.configHeight >= LOCK_FROM) lines.push({ ok: false, text: 'The record that sets this site has the older lock. From block 6,550,000 such a record does not count.' });
@@ -295,18 +436,23 @@ export async function proveName(name, record, reader) {
  */
 export async function provePayTo(name, record, reader) {
   const { owner, satpoint, config, records } = record;
+  const [txid, vout] = String(satpoint).split(':');
+  // An old answer would name whoever held it before, with every signature right. So somebody else is asked about the coin.
+  const gone = await soon(reader.spent(txid, Number(vout)), 8_000);
+  if (gone) return { address: '', ok: false, text: 'The coin that carries this name has moved, so somebody else may hold it now. Do not pay yet. Reload in a few minutes.' };
+  const sure = (address, said) => (gone === false ? { address, ok: true, text: `${said} The coin that carries the name has not moved since, says an explorer that is not the index.` }
+    : { address, ok: null, text: `${said} But nobody else could be asked whether the name was sold since. Check with the person you are paying.` });
   let text = 'This is what the index says. It could not be proved here, so check it with the person you are paying.';
   try {
     if (!records.address || records.address === owner) {
-      const [txid, vout] = String(satpoint).split(':');
-      const ok = paysAddress(await reader.tx(txid), Number(vout), owner);
-      return { address: owner, ok, text: ok ? 'This is the address that holds the name.' : 'The index names the wrong holder. Do not pay.' };
+      if (paysAddress(await reader.tx(txid), Number(vout), owner)) return sure(owner, 'This is the address that holds the name.');
+      return { address: '', ok: false, text: 'The index names the wrong holder. Do not pay.' };
     }
     const reveal = await reader.tx(config.slice(0, 64));
     const signed = checkRecordWriter(reveal, await reader.tx(reveal.inputs[0].txid), owner);
     const body = recordBody(words(readInscription(reveal)?.body ?? new Uint8Array()), name);
     if (signed.bound && body && recordText(body, 'address', 'rev')?.trim() === records.address) {
-      return { address: records.address, ok: true, text: 'The holder’s key signed this address, every byte of it.' };
+      return sure(records.address, 'The holder’s key signed this address, every byte of it.');
     }
     if (signed.signed) text = 'The holder signed this record with the older lock, which does not protect every letter of it. Check the address with the person you are paying. The holder can fix this by saving the address again.';
   } catch {
@@ -317,24 +463,26 @@ export async function provePayTo(name, record, reader) {
 
 /**
  * What people type or link to: `jon.doge/about`, `@jon`, `doge://jon.doge`, or an inscription id. Gives { name, path } or
- * { id }, with `tail` for what comes after a ? or #.
+ * { id, path }, with `tail` for what comes after a ? or #.
  */
 export function parseAddress(typed) {
-  const alone = /^(?:doge:\/\/)?([0-9a-f]{64}i\d+)\/?([?#].*)?$/i.exec(typed.trim());
-  if (alone) return { id: alone[1].toLowerCase(), path: '/', ...(alone[2] && { tail: alone[2] }) };
+  const plain = (path) => {
+    try {
+      return decodeURIComponent(path);
+    } catch {
+      return path;
+    }
+  };
+  const alone = /^(?:doge:\/\/)?([0-9a-f]{64}i\d+)(\/[^?#]*)?([?#].*)?$/i.exec(typed.trim());
+  if (alone) return { id: alone[1].toLowerCase(), path: plain(alone[2] ?? '/'), ...(alone[3]?.length > 1 && { tail: alone[3] }) };
   const m = /^(?:[a-z][a-z0-9+.-]*:\/\/)?([^/?#\s]+)([^?#]*)([?#]\S*)?/i.exec(typed.trim());
   if (!m || !(/^[@\uFF20]./.test(m[1]) || /[^.]\.[^.]/.test(m[1]))) return null;
-  let path = m[2] || '/';
-  try {
-    path = decodeURIComponent(path);
-  } catch {
-    // Not encoded.
-  }
+  const path = plain(m[2] || '/');
   return { name: isHandle(lowerName(m[1])) ? handleOf(m[1]) : lowerName(m[1]), path, ...(m[3]?.length > 1 && { tail: m[3] }) };
 }
 
 /** An address as people read it. */
-export const addressText = ({ id, name, path, tail = '' }) => id ? `${id}${tail}` : `${name}${path === '/' && !tail ? '' : path}${tail}`;
+export const addressText = ({ id, name, path, tail = '' }) => `${id ?? name}${path === '/' && (id || !tail) ? '' : path}${tail}`;
 
 /**
  * Where a link on a page goes: { to } inside this browser, { out } for the ordinary web, or null when it goes nowhere.
@@ -366,7 +514,7 @@ export function followLink(ref, from) {
 const TYPES = {
   html: 'text/html;charset=utf-8', css: 'text/css', js: 'text/javascript', mjs: 'text/javascript', json: 'application/json', txt: 'text/plain;charset=utf-8',
   svg: 'image/svg+xml', png: 'image/png', jpg: 'image/jpeg', jpeg: 'image/jpeg', gif: 'image/gif', webp: 'image/webp', avif: 'image/avif', ico: 'image/x-icon',
-  mp3: 'audio/mpeg', wav: 'audio/wav', ogg: 'audio/ogg', mp4: 'video/mp4', webm: 'video/webm', wasm: 'application/wasm', woff2: 'font/woff2', glb: 'model/gltf-binary',
+  mp3: 'audio/mpeg', wav: 'audio/wav', ogg: 'audio/ogg', mp4: 'video/mp4', webm: 'video/webm', wasm: 'application/wasm', woff2: 'font/woff2', glb: 'model/gltf-binary', gltf: 'model/gltf+json', mid: 'audio/midi', midi: 'audio/midi', pdf: 'application/pdf', md: 'text/plain;charset=utf-8',
 };
 /** The ending of a file of this type, to save it under. */
 export const endingOf = (type) => Object.keys(TYPES).find((k) => TYPES[k].split(';')[0] === type) ?? 'bin';
@@ -420,15 +568,22 @@ function insidePage($) {
   // Files of this site and inscriptions are asked for through the browser, which checks them.
   let asked = 0;
   const waiting = new Map();
+  // Every file of this site has an address that starts with $.site, so paths work the way they do on a server.
+  // A viewer may forbid that. Then short paths still work.
+  const start = document.baseURI.startsWith($.site) ? document.baseURI : new URL($.path, $.site).href;
   const ours = (ref) => {
-    ref = String(ref);
-    if (ref.startsWith($.host)) return `/content/${ref.slice($.host.length)}`;
-    return /^([a-z][a-z0-9+.-]*:|\/\/|#|$)/i.test(ref) ? null : ref;
+    ref = String(ref ?? '').trim();
+    if (!ref || ref.startsWith('#')) return null;
+    const { href } = quietly(() => new URL(ref, start)) ?? { href: '' };
+    if (href.startsWith($.host)) return `/content/${href.slice($.host.length)}`;
+    return href.startsWith(`${$.site}/`) ? href.slice($.site.length) : null;
   };
-  const get = (ref) => new Promise((done) => {
+  const short = (ref) => (String(ref).startsWith(`${$.site}/`) ? String(ref).slice($.site.length) : String(ref));
+  const get = (ref, as = '') => new Promise((done) => {
     waiting.set(++asked, done);
-    up({ dogeGet: ref, n: asked });
+    up({ dogeGet: ref, n: asked, as });
   });
+  const urlOf = (got) => URL.createObjectURL(new Blob([got.bytes], { type: got.type }));
   addEventListener('message', (e) => {
     if (e.source !== parent || !e.data) return;
     if (waiting.has(e.data.n)) {
@@ -438,6 +593,9 @@ function insidePage($) {
     } else if (e.data.dogePrint) {
       e.stopImmediatePropagation();
       print();
+    } else if (e.data.dogeRead) {
+      e.stopImmediatePropagation();
+      up({ dogeText: document.body.innerText.slice(0, 100_000) });
     }
   });
   const realFetch = window.fetch;
@@ -448,28 +606,111 @@ function insidePage($) {
     if (!got.status) throw new TypeError('Failed to fetch');
     return new Response(got.bytes, { status: got.status, headers: { 'content-type': got.type } });
   };
-  // Pictures and sounds that a script adds later.
-  const swap = async (el, ref) => {
-    const got = await get(ref);
-    if (got.status === 200) el.src = URL.createObjectURL(new Blob([got.bytes], { type: got.type }));
+  const old = XMLHttpRequest.prototype;
+  const [realOpen, realSend, later] = [old.open, old.send, new WeakMap()];
+  old.open = function (how, ref, wait = true, ...more) {
+    const mine = wait && /^get$/i.test(how) ? ours(ref) : null;
+    later.set(this, mine);
+    return realOpen.call(this, how, mine ? 'data:,' : ref, wait, ...more);
+  };
+  old.send = function (body) {
+    const ref = later.get(this);
+    if (!ref) return realSend.call(this, body);
+    void get(ref).then((got) => {
+      realOpen.call(this, 'GET', got.status === 200 ? urlOf(got) : 'blob:none', true);
+      realSend.call(this);
+    });
+  };
+  // Pictures, sounds, scripts and styles that a script adds later.
+  const newest = new WeakMap();
+  const plainSet = Element.prototype.setAttribute;
+  const swap = async (el, key, ref) => {
+    newest.set(el, ref);
+    const got = await get(ref, el.tagName === 'LINK' ? 'css' : el.tagName === 'SCRIPT' ? 'js' : '');
+    if (newest.get(el) !== ref) return;
+    if (got.status === 200) plainSet.call(el, key, urlOf(got));
     else el.dispatchEvent(new Event('error'));
   };
-  for (const kind of [HTMLImageElement, HTMLMediaElement, HTMLScriptElement, HTMLSourceElement]) {
-    const src = Object.getOwnPropertyDescriptor(kind.prototype, 'src');
-    Object.defineProperty(kind.prototype, 'src', {
-      ...src,
+  const LOADS = { IMG: 'src', AUDIO: 'src', VIDEO: 'src', SOURCE: 'src', SCRIPT: 'src', INPUT: 'src', LINK: 'href' };
+  for (const [kind, key] of [[HTMLImageElement, 'src'], [HTMLMediaElement, 'src'], [HTMLScriptElement, 'src'], [HTMLSourceElement, 'src'], [HTMLLinkElement, 'href']]) {
+    const was = Object.getOwnPropertyDescriptor(kind.prototype, key);
+    Object.defineProperty(kind.prototype, key, {
+      ...was,
       set(v) {
         const ref = ours(v);
-        if (ref) void swap(this, ref);
-        else src.set.call(this, v);
+        if (ref) void swap(this, key, ref);
+        else {
+          newest.delete(this);
+          was.set.call(this, v);
+        }
       },
     });
   }
-  const plainSet = Element.prototype.setAttribute;
   Element.prototype.setAttribute = function (k, v) {
-    if (/^src$/i.test(k) && /^(IMG|AUDIO|VIDEO|SCRIPT|SOURCE)$/.test(this.tagName) && ours(v)) this.src = v;
+    if (LOADS[this.tagName] === String(k).toLowerCase() && ours(v)) this[k.toLowerCase()] = v;
     else plainSet.call(this, k, v);
   };
+  window.Audio = function (ref) {
+    const a = document.createElement('audio');
+    a.preload = 'auto';
+    if (ref !== undefined) a.src = ref;
+    return a;
+  };
+  window.Audio.prototype = HTMLAudioElement.prototype;
+  // What a script writes into the page as text.
+  const mend = (el) => {
+    const key = LOADS[el.tagName];
+    const ref = key && el.tagName !== 'SCRIPT' && ours(el.getAttribute(key));
+    if (ref && newest.get(el) !== ref) void swap(el, key, ref);
+    const set = el.getAttribute('srcset');
+    const best = set && !set.startsWith('data:') && ours(set.split(',').at(-1).trim().split(/\s/)[0]);
+    if (best) {
+      el.removeAttribute('srcset');
+      void swap(el, el.tagName === 'SOURCE' ? 'srcset' : 'src', best);
+    }
+    const back = el.style?.backgroundImage;
+    const picture = back?.includes('url(') && /url\(["']?([^"')]+)/.exec(back)[1];
+    const mine = picture && ours(picture);
+    if (mine) void get(mine).then((got) => got.status === 200 && el.style.backgroundImage === back && (el.style.backgroundImage = back.replace(picture, urlOf(got))));
+  };
+  let title = '';
+  new MutationObserver((list) => {
+    if (document.title !== title) up({ dogeTitle: (title = document.title) });
+    for (const { type, target, addedNodes } of list) {
+      for (const el of type === 'attributes' ? [target] : addedNodes) {
+        if (el.nodeType !== 1) continue;
+        mend(el);
+        if (type !== 'attributes') el.querySelectorAll('[src],[srcset],link[href],[style*="url("]').forEach(mend);
+      }
+    }
+  }).observe(document, { subtree: true, childList: true, attributes: true, attributeFilter: ['src', 'srcset', 'href', 'style'] });
+  // A worker starts at once, and its file has to be asked for first. So it starts empty and keeps its mail until then.
+  const RealWorker = window.Worker;
+  window.Worker = function (ref, how) {
+    const mine = ours(ref);
+    if (!mine) return new RealWorker(ref, how);
+    const start = `const q=[],keep=(e)=>{e.stopImmediatePropagation();q.push(e)};addEventListener('message',async(e)=>{e.stopImmediatePropagation();addEventListener('message',keep);await ${how?.type === 'module' ? 'import(e.data)' : 'importScripts(e.data)'};removeEventListener('message',keep);for(const m of q)dispatchEvent(new MessageEvent('message',{data:m.data,ports:m.ports}))},{once:true})`;
+    const w = new RealWorker(URL.createObjectURL(new Blob([start], { type: 'text/javascript' })), how);
+    const send = w.postMessage.bind(w);
+    let mail = [];
+    w.postMessage = (...m) => (mail ? mail.push(m) : send(...m));
+    void get(mine, 'js').then((got) => {
+      if (got.status !== 200) return w.dispatchEvent(new Event('error'));
+      send(urlOf(got));
+      for (const m of mail) send(...m);
+      mail = null;
+    });
+    return w;
+  };
+  window.Worker.prototype = RealWorker?.prototype;
+  // Calls between browsers go around every rule about where a page may send things.
+  for (const k of ['RTCPeerConnection', 'webkitRTCPeerConnection']) quietly(() => Object.defineProperty(window, k, { value: undefined }));
+
+  // For whoever makes the site: what went wrong on it.
+  const log = (text) => up({ dogeLog: String(text).slice(0, 300) });
+  addEventListener('error', (e) => log(e.message ? `${e.message}${e.lineno ? ` (line ${e.lineno})` : ''}` : `Did not load: ${String(e.target?.tagName).toLowerCase()} ${String(e.target?.getAttribute?.('src') ?? '').slice(0, 120)}`), true);
+  addEventListener('unhandledrejection', (e) => log(e.reason?.message ?? e.reason));
+  document.addEventListener('securitypolicyviolation', (e) => log(`Not allowed here: ${e.blockedURI.slice(0, 160)} (${e.effectiveDirective})`));
 
   // Anything that still goes to the host by itself, such as a font named in a script, was not checked. Say so.
   quietly(() => new PerformanceObserver((list) => {
@@ -482,17 +723,24 @@ function insidePage($) {
     if (!ref || e.defaultPrevented || e.button > 1 || a.hasAttribute('download') || /^(javascript|data|blob):/i.test(ref)) return;
     e.preventDefault();
     if (ref.startsWith('#')) location.hash = ref;
-    else up({ dogeOpen: ref, tab: e.button === 1 || e.ctrlKey || e.metaKey || a.target === '_blank' });
+    else up({ dogeOpen: short(ref), tab: e.button === 1 || e.ctrlKey || e.metaKey || a.target === '_blank' });
   };
   // On the window, so a page's own links and routers get their say first.
   addEventListener('click', link);
   addEventListener('auxclick', link);
-  window.open = (ref) => (up({ dogeOpen: String(ref ?? ''), tab: true }), null);
+  // A search field is a link to a page with what was typed behind it.
+  addEventListener('submit', (e) => {
+    const form = e.target;
+    if (e.defaultPrevented || !/^get$/i.test(form.method)) return;
+    e.preventDefault();
+    up({ dogeOpen: `${short(form.getAttribute('action') || $.path).split(/[?#]/)[0]}?${new URLSearchParams(new FormData(form, e.submitter))}`, tab: form.target === '_blank' });
+  });
+  window.open = (ref) => (up({ dogeOpen: short(ref ?? ''), tab: true }), null);
   for (const how of ['pushState', 'replaceState']) {
     const real = history[how];
     history[how] = function (state, title, ref) {
       real.call(history, state, title);
-      if (ref) up({ dogePath: String(ref) });
+      if (ref) up({ dogePath: short(ref) });
     };
   }
   addEventListener('keydown', (e) => {
@@ -515,6 +763,9 @@ const dataUrl = (type, bytes) => {
   for (let i = 0; i < bytes.length; i += 8192) s += String.fromCharCode(...bytes.subarray(i, i + 8192));
   return `data:${type.replace(/\s/g, '')};base64,${btoa(s)}`;
 };
+/** Files of a site get an address nobody can have, so a page can work with whole addresses and none leads anywhere. */
+export const SITE = 'https://site.invalid';
+const CSS_REFS = /url\(\s*(['"]?)([^'")]+)\1\s*\)|@import\s+(['"])([^'"]+)\3/g;
 const IMPORTS = /(\bfrom\s*|\bimport\s*\(?\s*)(["'])((?:\.{0,2}\/)[^"'\n]+)\2/g;
 
 /**
@@ -525,13 +776,17 @@ export async function packPage(html, at, { fileAt, reader, contentHost, used, pa
   const host = contentHost.replace(/\{id\}.*$/, '');
   const { path } = at;
   const doc = parse(html);
-  const base = new URL(path, 'http://site');
+  // A page may say where its paths start.
+  const from0 = doc.querySelector('base[href]');
+  const base = new URL(from0?.getAttribute('href') ?? '', new URL(path, SITE));
+  if (base.origin !== SITE) base.href = new URL(path, SITE).href;
+  from0?.remove();
   const target = (ref, from = base) => {
     if (!ref || /^(#|data:|blob:|mailto:|javascript:)/i.test(ref)) return null;
     const inscribed = INSCRIBED.exec(ref);
     if (inscribed) return { id: inscribed[1].toLowerCase() };
     const url = new URL(ref, from);
-    if (url.host !== 'site') return null;
+    if (url.origin !== SITE) return null;
     let where = url.pathname;
     try {
       where = decodeURIComponent(where);
@@ -548,25 +803,36 @@ export async function packPage(html, at, { fileAt, reader, contentHost, used, pa
     used.set(id, f);
     return { ...f, at: t.path, type: f.type || typeOf(t.path ?? '') };
   };
-  const packCss = async (css, from) => {
-    const refs = [...new Set([...css.matchAll(/url\(\s*(['"]?)([^'")]+)\1\s*\)/g)].map((m) => m[2]))];
-    for (const m of css.matchAll(/@import\s+(['"])([^'"]+)\1/g)) refs.push(m[2]);
-    for (const ref of refs) {
+  // Files that hold each other over and over would fill the memory.
+  let room = 120_000_000;
+  const inlined = (type, bytes) => {
+    room -= bytes.length;
+    if (room < 0) throw new Error('This page is too big to open.');
+    return dataUrl(type, bytes);
+  };
+  const packCss = async (css, from, inside = []) => {
+    const links = new Map();
+    for (const m of css.matchAll(CSS_REFS)) {
+      const ref = (m[2] ?? m[4]).trim();
+      const key = target(ref, from)?.id ?? target(ref, from)?.path;
+      if (!key || links.has(ref) || inside.includes(key)) continue;
       const f = await load(ref, from).catch(() => null);
-      if (!f) continue;
-      const inner = /css/i.test(f.type) && f.at ? new TextEncoder().encode(await packCss(words(f.bytes), new URL(f.at, base))) : f.bytes;
-      css = css.replaceAll(ref, dataUrl(f.type, inner));
+      if (f) links.set(ref, inlined(f.type, /css/i.test(f.type) && f.at ? new TextEncoder().encode(await packCss(words(f.bytes), new URL(f.at, base), [...inside, key])) : f.bytes));
     }
-    return css;
+    return css.replace(CSS_REFS, (all, q, a, q2, b) => {
+      const link = links.get((a ?? b).trim());
+      return link ? (a ? `url("${link}")` : `@import "${link}"`) : all;
+    });
   };
   // Modules import each other by path. A frame has no paths, so each becomes a link that holds the whole file.
   const packed = new Map();
   const packJs = async (js, from, inside = []) => {
+    js = js.replaceAll('import.meta.url', JSON.stringify(from.href));
     for (const ref of new Set([...js.matchAll(IMPORTS)].map((m) => m[3]))) {
       const key = target(ref, from)?.id ?? new URL(ref, from).pathname;
       if (inside.includes(key)) continue;
       if (!packed.has(key)) {
-        packed.set(key, load(ref, from).then(async (f) => f && dataUrl('text/javascript;charset=utf-8', new TextEncoder().encode(
+        packed.set(key, load(ref, from).then(async (f) => f && inlined('text/javascript;charset=utf-8', new TextEncoder().encode(
           await packJs(words(f.bytes), f.at ? new URL(f.at, base) : base, [...inside, key])))).catch(() => null));
       }
       const url = await packed.get(key);
@@ -576,34 +842,37 @@ export async function packPage(html, at, { fileAt, reader, contentHost, used, pa
   };
 
   const jobs = [];
-  for (const [select, attr] of [['img,script,audio,video,source,embed,track,input', 'src'], ['link', 'href'], ['video', 'poster'], ['image', 'href']]) {
+  for (const [select, attr] of [['img,script,audio,video,source,embed,track,input', 'src'], ['link', 'href'], ['video', 'poster'], ['image', 'href'], ['image', 'xlink:href'], ['img:not([src]),source', 'srcset']]) {
     for (const el of doc.querySelectorAll(select)) {
-      const ref = el.getAttribute(attr);
+      let ref = el.getAttribute(attr);
+      // Of several sizes of one picture, the last is usually the biggest.
+      if (attr === 'srcset' && ref && !ref.startsWith('data:')) ref = ref.split(',').at(-1).trim().split(/\s/)[0];
       if (!ref) continue;
       jobs.push(load(ref).then(async (f) => {
         if (!f) return;
         const from = f.at ? new URL(f.at, base) : base;
         if (select === 'link' && /stylesheet/i.test(el.getAttribute('rel') ?? '')) {
-          el.setAttribute(attr, dataUrl('text/css;charset=utf-8', new TextEncoder().encode(await packCss(words(f.bytes), from))));
-        } else if (el.getAttribute('type') === 'module') {
-          el.setAttribute(attr, dataUrl('text/javascript;charset=utf-8', new TextEncoder().encode(await packJs(words(f.bytes), from))));
-        } else el.setAttribute(attr, dataUrl(f.type, f.bytes));
-        el.removeAttribute('srcset');
+          el.setAttribute(attr, inlined('text/css;charset=utf-8', new TextEncoder().encode(await packCss(words(f.bytes), from))));
+        } else if (el.tagName === 'SCRIPT' && (el.getAttribute('type') === 'module' || /\bimport\s*\(/.test(words(f.bytes)))) {
+          el.setAttribute(attr, inlined('text/javascript;charset=utf-8', new TextEncoder().encode(await packJs(words(f.bytes), from))));
+        } else el.setAttribute(attr, inlined(f.type, f.bytes));
+        if (attr !== 'srcset') el.removeAttribute('srcset');
         el.removeAttribute('integrity');
         el.removeAttribute('crossorigin');
       }).catch(() => undefined));
     }
   }
-  for (const el of doc.querySelectorAll('style')) jobs.push(packCss(el.textContent, base).then((css) => (el.textContent = css)));
+  for (const el of doc.querySelectorAll('style')) jobs.push(packCss(el.textContent, base).then((css) => (el.textContent = css)).catch(() => undefined));
+  for (const el of doc.querySelectorAll('[style*="url("]')) jobs.push(packCss(el.getAttribute('style'), base).then((css) => el.setAttribute('style', css)).catch(() => undefined));
   for (const el of doc.querySelectorAll('script:not([src])')) {
     const type = el.getAttribute('type') ?? '';
-    if (type === 'module') jobs.push(packJs(el.textContent, base).then((js) => (el.textContent = js.replace(/<\/script/gi, '<\\/script'))));
+    if (type === 'module' || (/^(|text\/javascript)$/.test(type) && /\bimport\s*\(/.test(el.textContent))) jobs.push(packJs(el.textContent, base).then((js) => (el.textContent = js.replace(/<\/script/gi, '<\\/script'))).catch(() => undefined));
     if (type === 'importmap') {
       jobs.push((async () => {
         const map = JSON.parse(el.textContent);
         for (const [k, ref] of Object.entries(map.imports ?? {})) {
           const f = await load(ref);
-          if (f) map.imports[k] = dataUrl('text/javascript;charset=utf-8', new TextEncoder().encode(await packJs(words(f.bytes), f.at ? new URL(f.at, base) : base)));
+          if (f) map.imports[k] = inlined('text/javascript;charset=utf-8', new TextEncoder().encode(await packJs(words(f.bytes), f.at ? new URL(f.at, base) : base)));
         }
         el.textContent = JSON.stringify(map).replace(/</g, '\\u003c');
       })().catch(() => undefined));
@@ -611,19 +880,25 @@ export async function packPage(html, at, { fileAt, reader, contentHost, used, pa
   }
   await Promise.all(jobs);
 
-  const rules = `default-src 'none'; script-src 'unsafe-inline' 'unsafe-eval' data: blob: ${host}; style-src 'unsafe-inline' data: blob: ${host}; img-src data: blob: ${host}; media-src data: blob: ${host}; font-src data: blob: ${host}; connect-src data: blob: ${host}; frame-src data: blob: ${host}; worker-src blob: data:; form-action 'none'; base-uri 'none'`;
-  const about = { name: at.name ?? at.id, path, tail: at.tail ?? '', host, saved };
+  const rules = `default-src 'none'; script-src 'unsafe-inline' 'unsafe-eval' data: blob: ${host}; style-src 'unsafe-inline' data: blob: ${host}; img-src data: blob: ${host}; media-src data: blob: ${host}; font-src data: blob: ${host}; connect-src data: blob: ${host}; frame-src data: blob: ${host}; worker-src blob: data:; form-action 'none'; base-uri ${SITE}; webrtc 'block'`;
+  const about = { name: at.name ?? at.id, path, tail: at.tail ?? '', host, site: SITE, saved };
   const start = `(${insidePage})(${JSON.stringify(about).replace(/</g, '\\u003c')})`;
   // Only now, so what was packed above was looked up by its own address.
   const body = doc.documentElement.outerHTML.replace(/(["'`(=])\/content\/(?=[0-9a-f]{64}i\d)/gi, `$1${host}`);
   const icon = doc.querySelector('link[rel~=icon]')?.getAttribute('href') ?? '';
   return {
-    html: `<!doctype html><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="${rules}"><script>${start}<\/script>${body}`,
+    html: `<!doctype html><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="${rules}"><meta http-equiv="x-dns-prefetch-control" content="off"><base href="${base.href.replaceAll('"', '%22')}"><script>${start}<\/script>${body}`,
     // The same page without us, to keep on a disk.
     save: boxed(`<!doctype html><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="${rules}">${body}`, at.name ?? at.id),
     title: (doc.querySelector('title')?.textContent ?? '').trim().replace(/\s+/g, ' ').slice(0, 80),
     icon: icon.startsWith('data:image/') ? icon : '',
-    load,
+    /** A file for the page while it runs. `as` says what it is for, so what it links to comes along. */
+    load: async (ref, as) => {
+      const f = await load(ref);
+      const pack = f && (as === 'css' ? packCss : as === 'js' ? packJs : null);
+      if (!pack || (as === 'css' && !/css/i.test(f.type))) return f;
+      return { ...f, type: as === 'css' ? 'text/css' : 'text/javascript', bytes: new TextEncoder().encode(await pack(words(f.bytes), f.at ? new URL(f.at, base) : base)) };
+    },
   };
 }
 
@@ -641,8 +916,20 @@ async function twinsOf(name, said, reader) {
 
 /** Opens an address: the result of the resolver, with proof. Throws when nothing could be read. */
 export async function openAddress(address, reader, choose = 0) {
-  // An inscription by its id. It proves itself, and nobody has to be asked who holds it.
-  if (address.id) return { kind: 'page', id: address.id, said: [], proofs: [], twins: [], wrong: false };
+  const maps = [];
+  const content = async (id) => {
+    const text = await reader.content(id);
+    if (text && parseSiteMap(text)) maps.push(id);
+    return text;
+  };
+  // An inscription by its id. It proves itself, and nobody has to be asked who holds it. A site map opens as its site.
+  if (address.id) {
+    const alone = { said: [], proofs: [], twins: [], maps, wrong: false };
+    const text = await content(address.id);
+    if (!maps.length) return { ...alone, kind: 'page', id: address.id };
+    const id = await findFile(parseSiteMap(text), address.path, content);
+    return { ...alone, kind: id ? 'page' : 'not-found', id: id ?? (await findFile(parseSiteMap(text), '/404', content)), path: address.path, site: address.id };
+  }
   const said = await reader.answers(address.name);
   if (!choose && disagreement(said)) return { kind: 'disagree', name: address.name, said };
   const pick = Math.max(0, choose - 1);
@@ -658,7 +945,7 @@ export async function openAddress(address, reader, choose = 0) {
     const { url, site, cname, ...rest } = record.records;
     return { ...rest, ...(url && { url }), ...(site && { site }), ...(cname && { cname }), owner: record.owner };
   };
-  const shown = await openName(address.name, address.path, { records, content: reader.content });
+  const shown = await openName(address.name, address.path, { records, content });
   const proofs = [];
   for (const name of new Set([shown.name, shown.from ?? shown.name])) {
     const { record } = known.get(name);
@@ -666,14 +953,19 @@ export async function openAddress(address, reader, choose = 0) {
   }
   const site = known.get(shown.from)?.record?.records.site;
   const twins = await twinsOf(address.name, said, reader);
-  return { ...shown, record: said[pick].record, said, proofs, site, twins, wrong: proofs.some((p) => p.lines.some((l) => l.ok === false)) };
+  return { ...shown, record: said[pick].record, said, proofs, site, twins, maps, wrong: proofs.some((p) => p.lines.some((l) => l.ok === false)) };
 }
 
 /** Finds files of the site that is open, by path. `pages` lists the paths its map names. */
-export async function siteFiles(site, reader) {
+export async function siteFiles(site, reader, seen = () => {}) {
+  const content = async (id) => {
+    const text = await reader.content(id);
+    if (text && parseSiteMap(text)) seen(id);
+    return text;
+  };
   const source = site ? await reader.content(site) : null;
   const map = source === null ? null : parseSiteMap(source);
-  return { fileAt: (path) => (map ? findFile(map, path, reader.content) : null), pages: map ? [...map.files.keys()].filter((p) => !p.endsWith('/*')) : [] };
+  return { fileAt: (path) => (map ? findFile(map, path, content) : null), pages: map ? [...map.files.keys()].filter((p) => !p.endsWith('/*')) : [] };
 }
 
 /** Files from somebody's own disk as a site, to see it here before it is inscribed. `files`: [{ path, bytes }]. */
@@ -699,8 +991,21 @@ export function localSite(files, reader) {
 }
 
 /** What the address of each kind of source has to have in it, to be filled in. */
-export const HOLES = { index: '{name}', handle: '{name}', tx: '{txid}', next: '{txid}', live: '{path}', content: '{id}' };
+export const HOLES = { index: '{name}', handle: '{name}', tx: '{txid}', next: '{txid}', spent: '{vout}', live: '{path}', content: '{id}' };
 export const goodSource = (kind, url) => typeof url === 'string' && url.length < 300 && /^https?:\/\/[^\s"'<>;,]+$/.test(url) && url.includes(HOLES[kind]);
+
+/** An add-on is a page on the chain that opens files. `opens` lists the kinds: `model/*`, `audio/midi`, `text/html` for pages. */
+export function goodAddon(a) {
+  const opens = (Array.isArray(a?.opens) ? a.opens : []).filter((t) => typeof t === 'string' && /^[\w.+-]+\/([\w.+-]+|\*)$/.test(t)).slice(0, 20);
+  return INSCRIPTION_ID.test(a?.id ?? '') && opens.length ? { id: a.id, title: String(a.title ?? '').slice(0, 60) || 'Add-on', opens } : null;
+}
+export const fits = (addon, type) => {
+  const kind = type.split(';')[0].trim().toLowerCase();
+  return addon.opens.some((t) => t === kind || (t.endsWith('/*') && kind.startsWith(t.slice(0, -1))));
+};
+/** Where an add-on is told which file to open. It reads it with `fetch`, here and in any viewer. */
+export const openWith = (addon, id) => `${addon.id}?open=/content/${id}`;
+export const goodSearch = (s) => typeof s === 'string' && s.length < 200 && s.includes('{words}') && parseAddress(s.replace('{words}', 'wow')) !== null;
 
 /** The sources with a suggestion added to them. What was there stays, and is asked first. */
 export function withIndex(sources, offer) {
@@ -721,13 +1026,16 @@ export async function readNews(reader, open = openAddress) {
     return null;
   }
   const text = (v, most) => String(v ?? '').slice(0, most);
-  const offers = (Array.isArray(said?.indexes) ? said.indexes : []).slice(0, 12).map((o) => ({
+  const offers = (Array.isArray(said?.offers) ? said.offers : []).slice(0, 24).map((o) => ({
     title: text(o?.title, 60),
     about: text(o?.about, 160),
     ...Object.fromEntries(Object.keys(HOLES).filter((k) => goodSource(k, o?.[k]) && o[k].startsWith('https:')).map((k) => [k, o[k]])),
+    ...(goodAddon(o) && { addon: goodAddon(o) }),
+    ...(goodSearch(o?.search) && { search: o.search }),
   }));
   return {
-    indexes: offers.filter((o) => o.title && Object.keys(HOLES).some((k) => o[k])),
+    offers: offers.filter((o) => o.title && Object.keys(o).length > 2),
+    version: Number(said?.version) || 0,
     browser: /^[0-9a-f]{64}i\d+$/.test(said?.browser ?? '') ? said.browser : null,
     places: (Array.isArray(said?.places) ? said.places : [])
       .filter((p) => typeof p?.open === 'string' && parseAddress(p.open))

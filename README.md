@@ -36,24 +36,31 @@ Already have a record? `node tools/site.mjs check record.json` says in plain wor
 
 ## Open names without trusting anybody
 
-[`browser/doge-browser.html`](browser/doge-browser.html) is a web browser in one 110 KB file. Open it from your disk or inscribe it: it needs no app and no server of its own. Type a name and the site fills the window. Press the padlock to see what was proved, on your own device:
+[`browser/doge-browser.html`](browser/doge-browser.html) is a web browser in one 144 KB file. Open it from your disk or inscribe it: it needs no app and no server of its own. Type a name and the site fills the window. Press the padlock to see what was proved, on your own device:
 
 - **The files are the chain’s.** An inscription’s id is a hash of its bytes, so a host can’t swap one.
 - **The holder set the site.** It checks the signature on the record against the address that holds the name.
-- **The holder holds the name.** It checks the coin.
+- **The holder holds the name.** It checks who the coin was paid to, and asks an explorer that is not the index whether it has moved since.
 
 If one of those is false, it stops and says so.
 
-**What it can’t prove alone:** that nobody claimed the name earlier, or that no newer record exists. One index could hide that. So it asks as many indexes as you give it and tells you when they disagree. One honest index is enough to expose the others. Running your own node is still the strongest check, and then you can point the browser at that.
+**What it can’t prove alone:** that nobody claimed the name earlier, or that no newer record or sale exists. One index could hide that. So it asks as many indexes as you give it and tells you when they disagree. One honest index is enough to expose the others. Running your own node is still the strongest check, and then you can point the browser at that.
 
-**What else is in it:** tabs, favorites, history, suggestions, zoom, full screen, find any `@handle` or inscription by its id, a pay sheet with a QR code that says whether the address is proved, sharing, saving a page, its source, a list of a site’s pages, light and dark, phones, backups. Files seen once open again without asking anybody.
+**What else is in it:** tabs, favorites, history, suggestions, zoom, full screen, find any `@handle` or inscription by its id, a pay sheet with a QR code that says whether the address is proved, sharing, saving a page, its source, a list of a site’s pages, light and dark, phones, backups, private tabs, a voice that reads a page to you.
+
+- **Every old version.** The menu lists the sites a name had before, and Share can copy a link to exactly this version. An inscription can’t change, so that link never breaks.
+- **Without a connection,** names and files you opened before open again, and it says how old the answer is. It never shows an address to pay from an old answer.
+- **3D models and MIDI files** play. Their libraries (three.js, Tone.js) load from the chain when they are needed.
+- **Add-ons** open other kinds of files. An add-on is an inscribed page, started as `<its id>?open=/content/<file id>`, which reads the file with `fetch`. It runs in the same closed box as a site.
 
 **For people who make sites:**
 
 - Drop a folder on it to see your site the way visitors will, before you inscribe anything.
-- Modules, stylesheets, `fetch('data.json')`, page routers and `localStorage` work. What a site saves stays on the visitor’s device, apart from every other site, and a new holder of the name starts empty.
+- Paths work the way they do on a server: modules, `import()`, `import.meta.url`, stylesheets, `srcset`, `fetch`, `XMLHttpRequest`, `new Audio`, `new Worker`, search forms, and whatever a script writes into the page. `localStorage` works too. What a site saves stays on the visitor’s device, apart from every other site, and a new holder of the name starts empty.
 - `<a href="doge://wizard.dog/about">` opens another name. `/content/<inscription id>` loads an inscription, checked like every other file. `/r/blockheight` and its family work, and the padlock then says that part is the index’s word.
-- `window.dogeSite` has `name`, `path` and `query`.
+- `window.dogeSite` has `name`, `path` and `query`. Use it, or a `#` router: `location.pathname` is not your path in here.
+- “Problems on this page” in the menu lists errors and files that did not load.
+- A site map opens by its id, so you can look at a whole site before you point a name at it.
 
 **Run an index the browser can ask.** Answer `GET <your address>/{name}` with this, allow every origin (`Access-Control-Allow-Origin: *`), and send status 404 when nobody holds the name:
 
@@ -71,11 +78,11 @@ If one of those is false, it stops and says so.
 }
 ```
 
-An `@handle` index answers the same, with `handle` in place of `name`. Anybody can add it under Settings, and when two indexes disagree the visitor sees both answers. A lie about the holder or the site record fails the check on the visitor’s own device.
+An `@handle` index answers the same, with `handle` in place of `name`. Anybody can add it under Settings, and when two indexes disagree the visitor sees both answers. A lie about the holder or the site record fails the check on the visitor’s own device. For old versions, answer `GET <your address>/{name}/history` with `{ "events": [{ "type": "config", "inscriptionId": "…", "height": 1, "timestamp": 1 }] }`, oldest first.
 
 **Inscription viewers may lock it in.** Most let an inscription load other inscriptions and nothing else, so it can’t ask about names there. It says so, and points to a copy that works.
 
-**It is made to be inscribed once.** News, such as places to visit, another index to add, or a newer version, comes from a name, and counts only when the holder that this file knows signed it. Nothing is ever replaced by itself: a copy you have keeps working, and you choose whether to save a new one.
+**It is made to be inscribed once.** News, such as places to visit, another index, an add-on, a search site or a newer version, comes from a name, and counts only when the holder that this file knows signed it. Nothing is ever replaced by itself: a copy you have keeps working, and you choose whether to save a new one.
 
 ## Add names to your app
 

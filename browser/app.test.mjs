@@ -4,7 +4,7 @@ import { execFileSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import { describe, it } from 'node:test';
-import { NEWS, addressText, boxed, followLink, localSite, makeReader, openAddress, parseAddress, provePayTo, readNews, withIndex } from './app.mjs';
+import { NEWS, addressText, boxed, fits, followLink, goodAddon, localSite, makeReader, olderSites, openAddress, openWith, parseAddress, provePayTo, readNews, withIndex } from './app.mjs';
 import { qrCode } from './qr.mjs';
 import { lookKey, readInscription, readTx } from '../reference/verify.mjs';
 import { pack } from './build.mjs';
@@ -25,6 +25,20 @@ function bigFile(pieces) {
     const head = i ? '' : push(hex('ord')) + small(pieces.length) + push(hex('text/plain'));
     const script = head + small(pieces.length - 1 - i) + push(hex(piece));
     const raw = `0100000001${prev}00000000${push(script)}ffffffff01a086010000000000026a0000000000`;
+    const { id } = readTx(raw);
+    prev = id.match(/../g).reverse().join('');
+    return { id, hex: raw };
+  });
+}
+
+/** One letter per transaction. */
+function longFile(n) {
+  const num = (v) => (v > 16 ? (v < 128 ? `01${v.toString(16).padStart(2, '0')}` : `02${(v & 255).toString(16).padStart(2, '0')}${(v >> 8).toString(16).padStart(2, '0')}`) : v ? (0x50 + v).toString(16) : '00');
+  const le = (v) => v.toString(16).padStart(4, '0').match(/../g).reverse().join('');
+  let prev = '11'.repeat(32);
+  return Array.from({ length: n }, (_, i) => {
+    const script = `${i ? '' : `036f7264${num(n)}0a${Buffer.from('text/plain').toString('hex')}`}${num(n - 1 - i)}0178`;
+    const raw = `0100000001${prev}00000000${script.length / 2 < 253 ? (script.length / 2).toString(16).padStart(2, '0') : `fd${le(script.length / 2)}`}${script}ffffffff01a086010000000000026a0000000000`;
     const { id } = readTx(raw);
     prev = id.match(/../g).reverse().join('');
     return { id, hex: raw };
@@ -164,11 +178,76 @@ describe('the Doge browser', () => {
     assert.equal((await makeReader(SOURCES, async () => Response.json({ hex }), stuck).tx(id)).id, id);
   });
 
+  it('follows a file of hundreds of parts when an index lists them', async () => {
+    const chain = longFile(300);
+    const id = `${chain[0].id}i0`;
+    const reader = makeReader(SOURCES, async (url) => {
+      const c = chain.find((x) => url.endsWith(x.id));
+      if (url.startsWith('https://files.example')) return new Response('x'.repeat(300), { headers: { 'content-type': 'text/plain' } });
+      return Response.json(url.startsWith('https://next.example') ? { txids: chain.map((x) => x.id) } : { hex: c.hex });
+    });
+    assert.equal(await reader.proveWhole(id), true);
+  });
+
+  it('asks again when the connection drops', async () => {
+    let times = 0;
+    const flaky = async (url) => {
+      if (url.includes('/name/') && !times++) throw new TypeError('Failed to fetch');
+      return world({ content: picture })(url);
+    };
+    assert.equal((await open('wizard.dog', flaky)).kind, 'page');
+  });
+
+  it('opens a name it saw before without a connection, and says how old that is', async () => {
+    const box = new Map();
+    const shelf = { get: async (k) => box.get(k), put: (k, v) => void box.set(k, structuredClone(v)) };
+    await openAddress(parseAddress('wizard.dog'), makeReader(SOURCES, world({ content: picture }), shelf));
+    const off = await openAddress(parseAddress('wizard.dog'), makeReader(SOURCES, async () => { throw new TypeError('offline'); }, shelf)).catch((e) => e);
+    // The picture was never read to its end, so only the name is here.
+    assert.match(off.message ?? '', /Nobody asked has the file/);
+    const [said] = await makeReader(SOURCES, async () => { throw new TypeError('offline'); }, shelf).answers('wizard.dog');
+    assert.equal(said.record.claim, record.inscription_id);
+    assert.ok(Date.now() - said.old < 60_000);
+  });
+
+  it('opens a site map by its id, and refuses one that a host changed near its end', async () => {
+    const [page, other] = [bigFile(['<p>one'])[0], bigFile(['<p>two'])[0]];
+    const map = JSON.stringify({ map: { '/': `${page.id}i0`, '/b': `${page.id}i0` } });
+    const chain = bigFile([map.slice(0, 40), map.slice(40, 110), map.slice(110)]);
+    const id = `${chain[0].id}i0`;
+    const all = [page, other, ...chain];
+    const reader = (text) => makeReader(SOURCES, async (url) => {
+      if (url.startsWith('https://files.example')) return new Response(text, { headers: { 'content-type': 'text/plain' } });
+      if (url.startsWith('https://next.example')) return Response.json({ txids: chain.map((c) => c.id) });
+      const c = all.find((x) => url.endsWith(x.id));
+      return c ? Response.json({ hex: c.hex }) : new Response('', { status: 404 });
+    });
+    const go = (path, text = map) => openAddress(parseAddress(`${id}${path}`), reader(text));
+    assert.deepEqual(await go('/b').then((r) => [r.kind, r.id, r.site, r.maps]), ['page', `${page.id}i0`, id, [id]]);
+    assert.equal((await go('/none')).kind, 'not-found');
+    await assert.rejects(go('/b', map.replace(new RegExp(`${page.id}(?=i0"}})`), other.id)), /does not match the chain/);
+  });
+
+  it('lists the sites a name had, newest first', async () => {
+    const config = record.config_inscription_id;
+    const events = [{ type: 'register', inscriptionId: record.inscription_id, height: 1 }, { type: 'config', inscriptionId: config, height: 2, timestamp: 5 }, { type: 'config', inscriptionId: 'junk' }];
+    const reader = makeReader(SOURCES, async (url) => (url.endsWith('/history') ? Response.json({ events }) : world({ content: picture })(url)));
+    assert.deepEqual(await olderSites('wizard.dog', reader), [{ site: record.records.site, height: 2, at: 5000 }]);
+  });
+
+  it('opens a file with the add-on that is for it', () => {
+    const id = `${'c'.repeat(64)}i0`;
+    const a = goodAddon({ id, title: 'M', opens: ['model/*', 'text/html', '*/*;x'] });
+    assert.deepEqual([fits(a, 'model/gltf-binary'), fits(a, 'text/html;charset=utf-8'), fits(a, 'image/png')], [true, true, false]);
+    assert.equal(goodAddon({ id: 'https://x', opens: ['a/b'] }), null);
+    assert.deepEqual(parseAddress(openWith(a, id)), { id, path: '/', tail: `?open=/content/${id}` });
+  });
+
   it('opens an inscription by its id without asking who holds anything', async () => {
     const [{ id, hex }] = bigFile(['Wow']);
     const asked = [];
     const got = await open(`${id.toUpperCase()}i0`, async (url) => (asked.push(url), Response.json({ hex })));
-    assert.deepEqual([got.kind, got.id, got.wrong, asked], ['page', `${id}i0`, false, []]);
+    assert.deepEqual([got.kind, got.id, got.wrong, asked.filter((u) => u.includes('/name/'))], ['page', `${id}i0`, false, []]);
   });
 
   it('opens an @handle, and stops when the claim is for another one', async () => {
@@ -193,22 +272,33 @@ describe('the Doge browser', () => {
   });
 
   it('says a pay address is proved only when the holder signed every byte of it', async () => {
-    const reader = makeReader(SOURCES, world({ content: picture }));
     const got = await open('wizard.dog', world({ content: picture }));
-    const pay = (change) => provePayTo('wizard.dog', { ...got.record, ...change }, reader);
+    const payer = (answer) => {
+      const w = world({ content: picture });
+      const reader = makeReader({ ...SOURCES, spent: ['https://spent.example/{txid}/{vout}'] }, async (url) => (url.startsWith('https://spent.') ? Response.json(answer) : w(url)));
+      return (change) => provePayTo('wizard.dog', { ...got.record, ...change }, reader);
+    };
+    const pay = payer({ outputs: [{ value: 1 }] });
     assert.equal((await pay({ records: {} })).ok, true);
+    // Every signature is still right after a sale. Only the coin shows it.
+    const [txid, vout] = got.record.satpoint.split(':');
+    for (const moved of [{ outputs: [{ spent_by: 'x' }] }, { spent: true }, { data: { [txid]: { outputs: [{ index: Number(vout), is_spent: true }] } } }]) {
+      assert.deepEqual(await payer(moved)({ records: {} }).then((p) => [p.ok, p.address]), [false, '']);
+    }
+    assert.equal((await payer({ error: 'Limits reached.' })({ records: {} })).ok, null);
     assert.equal((await pay({ records: {}, owner: 'D6jAsjkrEUmi6YPZF29D4vHouqNvThX6Dn' })).ok, false);
     assert.equal((await pay({ records: { address: 'D6jAsjkrEUmi6YPZF29D4vHouqNvThX6Dn' } })).ok, null);
   });
 
   it('takes news only from the holder it knows, and only when all of it is proved', async () => {
-    const news = { browser: `${'a'.repeat(64)}i0`, places: [{ open: 'Wizard.dog', title: 'T' }, { open: 'javascript:alert(1)' }, null],
-      indexes: [{ title: 'Second', index: 'https://two.example/{name}', handle: 'http://two.example/{name}', tx: "https://x/{txid}'; script-src *" }, { title: 'No hole', index: 'https://x/' }, null] };
+    const addon = { title: 'Models', id: `${'b'.repeat(64)}i0`, opens: ['model/*', 'x'] };
+    const news = { version: 2, browser: `${'a'.repeat(64)}i0`, places: [{ open: 'Wizard.dog', title: 'T' }, { open: 'javascript:alert(1)' }, null],
+      offers: [addon, { title: 'Find', search: 'find.doge/?q={words}' }, { title: 'Bad', search: 'javascript:{words}', id: 'x', opens: ['a/b'] }, { title: 'Second', index: 'https://two.example/{name}', handle: 'http://two.example/{name}', tx: "https://x/{txid}'; script-src *" }, { title: 'No hole', index: 'https://x/' }, null] };
     const said = (change = {}, checked = 'all') => readNews(
       { file: async () => ({ checked, bytes: new TextEncoder().encode(JSON.stringify(news)) }) },
       async () => ({ kind: 'page', id: 'x', name: 'wizard.dog', from: 'wizard.dog', wrong: false, record: { owner: NEWS.from }, proofs: [{ lines: [{ ok: true }] }], ...change }),
     );
-    assert.deepEqual(await said(), { browser: news.browser, places: [{ to: 'wizard.dog', title: 'T', about: '' }], indexes: [{ title: 'Second', about: '', index: 'https://two.example/{name}' }] });
+    assert.deepEqual(await said(), { version: 2, browser: news.browser, places: [{ to: 'wizard.dog', title: 'T', about: '' }], offers: [{ title: 'Models', about: '', addon: { ...addon, opens: ['model/*'] } }, { title: 'Find', about: '', search: 'find.doge/?q={words}' }, { title: 'Second', about: '', index: 'https://two.example/{name}' }] });
     assert.equal(await said({ record: { owner: 'D6jAsjkrEUmi6YPZF29D4vHouqNvThX6Dn' } }), null);
     assert.equal(await said({ proofs: [{ lines: [{ ok: true }, { ok: null }] }] }), null);
     assert.equal(await said({}, 'start'), null);
@@ -229,7 +319,7 @@ describe('the Doge browser', () => {
     assert.deepEqual(parseAddress('@Jon'), { name: '@jon', path: '/' });
     assert.deepEqual(parseAddress(id), { id, path: '/' });
     for (const no of ['hello', '', 'a.', '.a', '@', 'ab'.repeat(32)]) assert.equal(parseAddress(no), null, no);
-    for (const same of ['jon.doge', 'jon.doge/a?b#c', '@jon/x', `${id}?a`]) assert.equal(addressText(parseAddress(same)), same);
+    for (const same of ['jon.doge', 'jon.doge/a?b#c', '@jon/x', `${id}?a`, `${id}/a/b?c`]) assert.equal(addressText(parseAddress(same)), same);
   });
 
   it('follows links inside a site, to other names, and out to the web', () => {

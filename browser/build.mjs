@@ -2,7 +2,7 @@
 import { readFileSync, writeFileSync } from 'node:fs';
 
 const read = (path) => readFileSync(new URL(path, import.meta.url), 'utf8').replaceAll('\r\n', '\n');
-const parts = ['../reference/resolve.mjs', '../reference/verify.mjs', './app.mjs', './qr.mjs', './ui.mjs'];
+const parts = ['../reference/resolve.mjs', '../reference/verify.mjs', './app.mjs', './qr.mjs', './viewers.mjs', './ui.mjs'];
 
 /** Joins the files as they are: no names are changed, so the inscribed code can be read and compared. */
 export function pack() {
