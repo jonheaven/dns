@@ -755,6 +755,8 @@ Works on unminted names. Not an on-chain field. See [`rarity.md`](rarity.md)
 
 ## 16. Changelog
 
+- **2026-12-26, no rule change.** New §17: whose ideas these are. Several parts of v1.5 to v1.11 follow work the ARCADE team did first, and this document had not said so.
+
 - **v1.11 (2026-12-26).** §5.9: subnames. From block **6,550,000** the holder of `jon.doge` can give `pay.jon.doge` its own records, with the config they already use. The same rules decide who may write and when it resets, and no name, owner or record of a name changes. An indexer that does not follow it still agrees on every name. The reserved `subdomains` key is gone. New vectors: bodies that name a subname, and chain scenarios.
 
 - **v1.10 (2026-12-25).** §7.3: a name with both opens its on-chain `site` first, and the client offers its `url` beside it. Before, `url` opened first. The same order holds for an alias. A client opens a `url` apart from inscribed pages, never in their sandbox. Nothing changes for indexers: the same bodies are valid, and names, owners and stored records are the same. Names with only one of the two open as before.
@@ -777,3 +779,24 @@ Works on unminted names. Not an on-chain field. See [`rarity.md`](rarity.md)
 - **v1.3 (2026-11-24).** Records belong to a holding: they reset when the owner changes (§5.3, §7). Replays MUST rank with the §5.7 key, keep the last `W` blocks of P2SH outputs, and honor bitwork (§5.7). `vectors/conformance.json` gains `sequences`.
 - **2026-11-20.** Commit-first priority (§5.7) became the one ordering rule, with no activation height.
 - **v1.2 (2026-10-18).** Records, lookalike rules, and same-block ordering.
+
+## 17. Whose ideas these are
+
+**[Sats Names](https://docs.satsnames.org/), on Bitcoin.** A name is an inscription, the first one wins, and whoever holds it owns the name. DNS is that idea on Dogecoin, down to `p` and `op`. The people who inscribed plain-text names from February 2023 brought it here, before this document existed.
+
+**[ARCADE](https://arcade-nodes.com/).** The ARCADE team built websites on Dogecoin names before this spec had more than one page for a name. We read their work while writing v1.5 to v1.11, and these parts follow it:
+
+| In this spec | What ARCADE did first |
+| --- | --- |
+| §7.1, a site of many pages (v1.5) | One inscription that lists which inscription answers which path, with a start page. Our lookup of `.html` and `/index.html` is theirs too |
+| §5.8, only the holder’s signature writes records (v1.5) | They counted a site only when the name’s holder, or a key the holder approved, had made it. Reading that showed us that ours let a stranger write to somebody else’s name. We applied the check to every record |
+| §7.1, folders (v1.7) | A site could already place another site’s files under a path |
+| §7.3, letting somebody else run your site (v1.6) | They let a holder approve a second key for it, so the name can stay in cold storage. We wanted the same result and got there with `cname` |
+| §5.9, subnames (v1.11) | Subnames that only the parent’s holder can make, each with a site of its own, that stop counting when the parent changes hands |
+| [Publishing a folder](IMPLEMENT.md#if-you-publish-a-folder) | An app that takes a folder and inscribes only the files that changed |
+
+The rules here differ from theirs in places, and any mistake in them is ours.
+
+**The rest of the internet.** `cname`, `txt` and `tlsa` are borrowed from the domain name system, and do roughly what they do there.
+
+If something here started with you and we missed it, open an issue at <https://github.com/jonheaven/dns/issues> and we will add it.
