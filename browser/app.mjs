@@ -59,7 +59,8 @@ export function makeReader(sources, get, shelf = null) {
   /** A transaction whose bytes hash to the id, from whoever has it. */
   const tx = (txid) => once(`tx ${txid}`, async () => {
     try {
-      const found = readTx(await shelf.get(txid));
+      // A device's storage may stall. Then the network is asked.
+      const found = readTx(await Promise.race([shelf.get(txid), new Promise((_, no) => setTimeout(no, 1_000))]));
       if (found.id === txid) return found;
     } catch {
       // Not kept here yet.

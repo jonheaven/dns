@@ -158,6 +158,12 @@ describe('the Doge browser', () => {
     await assert.rejects(makeReader(SOURCES, offline, shelf).tx(id), /Nobody asked/);
   });
 
+  it('does not wait for a storage that never answers', async () => {
+    const [{ id, hex }] = bigFile(['Wow']);
+    const stuck = { get: () => new Promise(() => {}), put() {} };
+    assert.equal((await makeReader(SOURCES, async () => Response.json({ hex }), stuck).tx(id)).id, id);
+  });
+
   it('opens an inscription by its id without asking who holds anything', async () => {
     const [{ id, hex }] = bigFile(['Wow']);
     const asked = [];
