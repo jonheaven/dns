@@ -5,7 +5,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { after, describe, it } from 'node:test';
 import { findFile, parseSiteMap } from '../reference/resolve.mjs';
-import { check, filesOf, plan, preview, run, warningsFor } from './site.mjs';
+import { check, filesOf, plan, preview, privateReason, run, warningsFor } from './site.mjs';
 
 const room = mkdtempSync(join(tmpdir(), 'dns-site-'));
 after(() => rmSync(room, { recursive: true, force: true }));
@@ -75,6 +75,21 @@ describe('site tool', () => {
     assert.match(warningsFor(page('<script src="https://cdn.example/x.js"></script>'))[0], /another website/);
     assert.match(warningsFor(page('<link rel="stylesheet" href="https://fonts.example/x.css">'))[0], /another website/);
     assert.deepEqual(warningsFor(page('<a href="https://example.com">x</a><a href="about">y</a><img src="/content/1">')), []);
+  });
+
+  it('keeps keys at home, and says nothing about files that only look like it', async () => {
+    const site = join(room, 'keys');
+    await go('new', site);
+    writeFileSync(join(site, 'notes.txt'), '-----BEGIN PRIVATE KEY-----\nabc');
+    const { code, said } = await go('status', site);
+    assert.equal(code, 1);
+    assert.match(said, /notes\.txt: it has a private key in it/);
+    const file = (path, text) => privateReason({ path, bytes: Buffer.from(text) });
+    // The most famous example key there is: the number 1.
+    assert.match(file('/a.js', 'k="5HpHagT65TZzG1PH3CSu63k8DbpvD8s5ip4nEB3kEsreAnchuDf"'), /wallet’s private key/);
+    assert.equal(file('/a.js', 'k="5HpHagT65TZzG1PH3CSu63k8DbpvD8s5ip4nEB3kEsreAnchuDg"'), null);
+    assert.match(file('/id_rsa', 'x'), /usually hold keys/);
+    assert.equal(file('/about.html', '<p>Never share your private key or password.</p>'), null);
   });
 
   it('previews by the same rules a browser follows', async () => {

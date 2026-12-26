@@ -8,7 +8,9 @@ People have inscribed names on Dogecoin since February 2023. This repo holds the
 
 ## Put a site on your name
 
-You need [Node](https://nodejs.org) and this repo. The tool never asks for a key. It writes files, and you inscribe them with any wallet you like.
+**The easy way.** Drop the folder on [doginals.lol/names/page](https://doginals.lol/names/page). It shows what is new and what it costs, you approve once, and the name changes after every file is on the chain. A page that did not change is never paid for again, and going back to an older version is one small record. What it writes is the plain format below, so nothing about your site depends on that website. Any app can do the same: [how](IMPLEMENT.md#if-you-publish-a-folder).
+
+**With any wallet you like.** You need [Node](https://nodejs.org) and this repo. The tool never asks for a key. It writes files, and you inscribe them with any wallet you like.
 
 ```
 node tools/site.mjs new my-site          a small starter site, 1.4 KB

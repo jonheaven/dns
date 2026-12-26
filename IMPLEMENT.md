@@ -95,6 +95,21 @@ A browser, gateway or arcade follows spec §7.3: the name’s own `site`, then i
 
 To check what an index tells you, use [reference/verify.mjs](reference/verify.mjs) with raw transactions from any explorer. [browser/](browser) shows both files at work, with words you can reuse for what is proved and what is not.
 
+## If you publish a folder
+
+A person picks a folder, sees a price, and approves once. No protocol of its own is needed: the files are ordinary inscriptions, and the site is one `config` with a `map` (spec §7.1).
+
+1. **Pay for a file once.** Hash every file. If an inscription with the same bytes and the same content type exists, use its id, whoever made it. Read it and compare: an index can be wrong. Put equal files in the folder on chain once.
+2. **Sign everything as one chain, with the name’s record last.** Pay for each inscription with the change of the one before it. A transaction can’t be in a block before the one it spends, so Dogecoin itself keeps the record from landing before the files. No server has to be trusted with the order. `regtest/scenarios.mjs` plays this.
+3. **Lock the record to its file** (spec §5.8) and sign it with the key that holds the name. Never spend the coin that holds the name.
+4. **After the first time, write only what changed,** with `"/*"` pointing at the full map. When that no longer fits in a record, inscribe the full map as a file and point `site` at it.
+5. **Keep the signed transactions and the new ids before you send the first one.** Then a closed window costs nothing, and a file that is on its way but not indexed yet is not paid for twice.
+6. **Pay enough.** Every transaction needs 0.01 Ð per kB, and 0.01 Ð more for each output under 0.01 Ð. Nodes pass on at most 25 unconfirmed transactions in a chain, so send the rest as blocks come in.
+7. **Refuse keys and passwords.** Everything is public for good. `privateReason` in [tools/site.mjs](tools/site.mjs) is a start.
+8. **Links that start with `/`** leave the site in some gateways. Make them relative in what you inscribe, and say so.
+
+To go back to an older version, write `{"site": "<the id of the older map>"}`. The files never left.
+
 ## Envelope bytes
 
 For one short chunk, the pushes **before** the signature are:

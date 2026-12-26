@@ -66,6 +66,38 @@ export function readState(folder) {
 }
 const writeState = (folder, state) => writeFileSync(join(folder, STATE), `${JSON.stringify(state, null, 2)}\n`);
 
+const PRIVATE_NAME = /(^|\/)(id_(rsa|dsa|ecdsa|ed25519)|wallet\.dat|credentials(\.json)?|secrets?\.(json|ya?ml|toml|txt|env)|[^/]*\.(pem|p12|pfx|kdbx?|keystore|ppk|env|key))$/i;
+const PRIVATE_TEXT = [
+  [/-----BEGIN (?:[A-Z0-9]+ )*PRIVATE KEY( BLOCK)?-----/, 'a private key'],
+  [/\b(?:xprv|yprv|zprv|dgpv)[1-9A-HJ-NP-Za-km-z]{100,112}\b/, 'a wallet’s master key'],
+  [/\bAKIA[0-9A-Z]{16}\b/, 'an Amazon key'],
+  [/\b(?:gh[pousr]_[A-Za-z0-9]{36,}|github_pat_[A-Za-z0-9_]{40,})\b/, 'a GitHub key'],
+  [/\bsk-(?:(?:ant|proj)-[A-Za-z0-9_-]{32,}|[A-Za-z0-9]{40,})\b/, 'an AI service key'],
+  [/\b[sr]k_live_[A-Za-z0-9]{16,}\b/, 'a payment service key'],
+  [/\bxox[abprs]-[A-Za-z0-9-]{20,}\b/, 'a Slack key'],
+];
+const ALPHABET = '123456789ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz';
+
+/** A private key as wallets write it down. Its last four bytes are a checksum, so a word that only looks like one is not. */
+function isWalletKey(word) {
+  let n = 0n;
+  for (const c of word) n = n * 58n + BigInt(ALPHABET.indexOf(c));
+  const bytes = Buffer.from(n.toString(16).padStart(word.length > 51 ? 76 : 74, '0'), 'hex');
+  const twice = createHash('sha256').update(createHash('sha256').update(bytes.subarray(0, -4)).digest()).digest();
+  return twice.subarray(0, 4).equals(bytes.subarray(-4));
+}
+
+/** Why this file must never go on a chain everybody can read, or null. It can’t know every secret there is. */
+export function privateReason({ path, bytes }) {
+  if (PRIVATE_NAME.test(path.slice(1))) return 'files with this name usually hold keys or passwords';
+  if (bytes.subarray(0, 8000).includes(0)) return null;
+  const text = bytes.toString('utf8');
+  for (const [pattern, what] of PRIVATE_TEXT) if (pattern.test(text)) return `it has ${what} in it`;
+  const words = text.match(/(?<![1-9A-HJ-NP-Za-km-z])[Q6KL5][1-9A-HJ-NP-Za-km-z]{50,51}(?![1-9A-HJ-NP-Za-km-z])/g) ?? [];
+  return words.some(isWalletKey) ? 'it has a wallet’s private key in it' : null;
+}
+const secretsIn = (files) => files.flatMap((f) => (privateReason(f) ? `${nameOf(f.path)}: ${privateReason(f)}.` : []));
+
 /** Things that work on an ordinary web host and not on a name. */
 export function warningsFor(files) {
   const out = [];
@@ -205,6 +237,8 @@ const commands = {
     const todo = waiting(files, state);
     for (const f of files) say(`${todo.includes(f) ? (state.files[f.path] ? 'changed ' : 'to do   ') : 'on chain'}  ${nameOf(f.path)}  ${kb(f.bytes.length)}  ${typeOf(nameOf(f.path))}`);
     for (const w of warningsFor(files)) say(`! ${w}`);
+    const secrets = secretsIn(files);
+    if (secrets.length) throw new Stop(`\nDo not inscribe these. Everything on the chain is public for good. Move them out of the folder:\n${secrets.join('\n')}`);
     say(todo.length
       ? `\n${todo.length} to inscribe, ${kb(todo.reduce((n, f) => n + f.bytes.length, 0))}. After each one: node tools/site.mjs add ${folder} <file> <id>`
       : `\nEvery file is on chain. Next: node tools/site.mjs build ${folder} <your name>`);
