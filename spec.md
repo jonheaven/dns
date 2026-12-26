@@ -789,7 +789,7 @@ Works on unminted names. Not an on-chain field. See [`rarity.md`](rarity.md)
 | In this spec | What ARCADE did first |
 | --- | --- |
 | §7.1, a site of many pages (v1.5) | One inscription that lists which inscription answers which path, with a start page. Our lookup of `.html` and `/index.html` is theirs too |
-| §5.8, only the holder’s signature writes records (v1.5) | They counted a site only when the name’s holder, or a key the holder approved, had made it. Reading that showed us that ours let a stranger write to somebody else’s name. We applied the check to every record |
+| §5.8, checking the holder’s signature (v1.5) | That only the holder’s records count has been in this spec since its first public version, in October 2026. But it went by the address a record landed at, and anybody can inscribe to your address. ARCADE checked whose key had signed it. We took that check and applied it to every record |
 | §7.1, folders (v1.7) | A site could already place another site’s files under a path |
 | §7.3, letting somebody else run your site (v1.6) | They let a holder approve a second key for it, so the name can stay in cold storage. We wanted the same result and got there with `cname` |
 | §5.9, subnames (v1.11) | Subnames that only the parent’s holder can make, each with a site of its own, that stop counting when the parent changes hands |
