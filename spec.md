@@ -784,7 +784,9 @@ Works on unminted names. Not an on-chain field. See [`rarity.md`](rarity.md)
 
 **[Sats Names](https://docs.satsnames.org/), on Bitcoin.** A name is an inscription, the first one wins, and whoever holds it owns the name. DNS is that idea on Dogecoin, down to `p` and `op`. The people who inscribed plain-text names from February 2023 brought it here, before this document existed.
 
-**[ARCADE](https://arcade-nodes.com/).** The ARCADE team built websites on Dogecoin names before this spec had more than one page for a name. We read their work while writing v1.5 to v1.11, and these parts follow it:
+**This project.** Records on a Dogecoin name, written with `"p":"dns","op":"config"`, and a name that opens an inscription as its site. `wizard.dog` got its `site` that way on 14 October 2026, in block 6,414,508 (inscription `2b57d071b64766900ff8f901091dc5533f74a2eab36a88aa596a6825ee5fe3a1i0`), and this spec was published the next day with both in it.
+
+**[ARCADE](https://arcade-nodes.com/).** Ideas have gone both ways. ARCADE’s index has read names by this spec since October 2026. In December ARCADE took sites further than one inscription for a name: **yourfirstname** had the idea of deploying a whole folder, with one inscription that lists its pages. We read their work while writing v1.5 to v1.11, and these parts follow it:
 
 | In this spec | What ARCADE did first |
 | --- | --- |
@@ -793,7 +795,7 @@ Works on unminted names. Not an on-chain field. See [`rarity.md`](rarity.md)
 | §7.1, folders (v1.7) | A site could already place another site’s files under a path |
 | §7.3, letting somebody else run your site (v1.6) | They let a holder approve a second key for it, so the name can stay in cold storage. We wanted the same result and got there with `cname` |
 | §5.9, subnames (v1.11) | Subnames that only the parent’s holder can make, each with a site of its own, that stop counting when the parent changes hands |
-| [Publishing a folder](IMPLEMENT.md#if-you-publish-a-folder) | An app that takes a folder and inscribes only the files that changed |
+| [Publishing a folder](IMPLEMENT.md#if-you-publish-a-folder) | yourfirstname’s idea: an app that takes a folder and inscribes only the files that changed |
 
 The rules here differ from theirs in places, and any mistake in them is ours.
 

@@ -105,7 +105,7 @@ To check what an index tells you, use [reference/verify.mjs](reference/verify.mj
 
 ## If you publish a folder
 
-A person picks a folder, sees a price, and approves once. No protocol of its own is needed: the files are ordinary inscriptions, and the site is one `config` with a `map` (spec §7.1). ARCADE’s app published folders this way first, paying only for what changed.
+A person picks a folder, sees a price, and approves once. No protocol of its own is needed: the files are ordinary inscriptions, and the site is one `config` with a `map` (spec §7.1). This was yourfirstname’s idea, and ARCADE’s app did it first, paying only for what changed.
 
 1. **Pay for a file once.** Hash every file. If an inscription with the same bytes and the same content type exists, use its id, whoever made it. Read it and compare: an index can be wrong. Put equal files in the folder on chain once.
 2. **Sign everything as one chain, with the name’s record last.** Pay for each inscription with the change of the one before it. A transaction can’t be in a block before the one it spends, so Dogecoin itself keeps the record from landing before the files. No server has to be trusted with the order. `regtest/scenarios.mjs` plays this.

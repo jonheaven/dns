@@ -147,7 +147,7 @@ Run every test: `node --test`
 
 ## Whose ideas these are
 
-Names as inscriptions come from Bitcoin’s [Sats Names](https://docs.satsnames.org/). Sites of many pages, checking a site by the key that signed it, folders, subnames and publishing only the files that changed were built first by the [ARCADE](https://arcade-nodes.com/) team, and we learned from their work. [Which part came from where](spec.md#17-whose-ideas-these-are).
+Names as inscriptions come from Bitcoin’s [Sats Names](https://docs.satsnames.org/). Records on a Dogecoin name, and a name that opens an on-chain site, started here in October 2026 with `wizard.dog`. Deploying a whole folder as a site was the idea of yourfirstname, from ARCADE. Sites of many pages, checking a site by the key that signed it, folders, subnames and publishing only the files that changed were built first by the [ARCADE](https://arcade-nodes.com/) team, and we learned from their work. [Which part came from where](spec.md#17-whose-ideas-these-are).
 
 ## License
 
