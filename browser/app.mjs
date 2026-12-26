@@ -20,7 +20,9 @@ export const DEFAULTS = {
 /**
  * Where news about this browser comes from: a page on a name, and the address that has to hold the name and sign it.
  * If the name is ever sold, the buyer can't use it. News never changes a copy by itself. It is a JSON file:
- * { "browser": "<inscription id of the newest version>", "places": [{ "open": "wizard.dog", "title": "…", "about": "…" }] }
+ * { "browser": "<inscription id of the newest version>", "places": [{ "open": "wizard.dog", "title": "…", "about": "…" }],
+ *   "indexes": [{ "title": "…", "about": "…", "index": "https://…/{name}", "handle": "https://…/{name}" }] }
+ * An index is a suggestion. It is asked only after the visitor adds it.
  */
 export const NEWS = { page: 'wizard.dog/browser.json', from: 'DDMg44HLnLCHsjdviuxfLsqvUJUG7Rmrat' };
 const INSCRIPTION_ID = /^[0-9a-f]{64}i\d+$/;
@@ -695,6 +697,15 @@ export function localSite(files, reader) {
   };
 }
 
+/** What the address of each kind of source has to have in it, to be filled in. */
+export const HOLES = { index: '{name}', handle: '{name}', tx: '{txid}', next: '{txid}', live: '{path}', content: '{id}' };
+export const goodSource = (kind, url) => typeof url === 'string' && url.length < 300 && /^https?:\/\/[^\s"'<>;,]+$/.test(url) && url.includes(HOLES[kind]);
+
+/** The sources with a suggestion added to them. What was there stays, and is asked first. */
+export function withIndex(sources, offer) {
+  return Object.fromEntries(Object.entries(sources).map(([kind, urls]) => [kind, offer[kind] && !urls.includes(offer[kind]) ? [...urls, offer[kind]] : urls]));
+}
+
 /** The news, or null when there is none or anything about it is not proved. */
 export async function readNews(reader, open = openAddress) {
   const r = await open(parseAddress(NEWS.page), reader);
@@ -709,7 +720,13 @@ export async function readNews(reader, open = openAddress) {
     return null;
   }
   const text = (v, most) => String(v ?? '').slice(0, most);
+  const offers = (Array.isArray(said?.indexes) ? said.indexes : []).slice(0, 12).map((o) => ({
+    title: text(o?.title, 60),
+    about: text(o?.about, 160),
+    ...Object.fromEntries(Object.keys(HOLES).filter((k) => goodSource(k, o?.[k]) && o[k].startsWith('https:')).map((k) => [k, o[k]])),
+  }));
   return {
+    indexes: offers.filter((o) => o.title && Object.keys(HOLES).some((k) => o[k])),
     browser: /^[0-9a-f]{64}i\d+$/.test(said?.browser ?? '') ? said.browser : null,
     places: (Array.isArray(said?.places) ? said.places : [])
       .filter((p) => typeof p?.open === 'string' && parseAddress(p.open))

@@ -4,7 +4,7 @@ import { execFileSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import { describe, it } from 'node:test';
-import { NEWS, addressText, boxed, followLink, localSite, makeReader, openAddress, parseAddress, provePayTo, readNews } from './app.mjs';
+import { NEWS, addressText, boxed, followLink, localSite, makeReader, openAddress, parseAddress, provePayTo, readNews, withIndex } from './app.mjs';
 import { qrCode } from './qr.mjs';
 import { lookKey, readInscription, readTx } from '../reference/verify.mjs';
 import { pack } from './build.mjs';
@@ -196,16 +196,24 @@ describe('the Doge browser', () => {
   });
 
   it('takes news only from the holder it knows, and only when all of it is proved', async () => {
-    const news = { browser: `${'a'.repeat(64)}i0`, places: [{ open: 'Wizard.dog', title: 'T' }, { open: 'javascript:alert(1)' }, null] };
+    const news = { browser: `${'a'.repeat(64)}i0`, places: [{ open: 'Wizard.dog', title: 'T' }, { open: 'javascript:alert(1)' }, null],
+      indexes: [{ title: 'Second', index: 'https://two.example/{name}', handle: 'http://two.example/{name}', tx: "https://x/{txid}'; script-src *" }, { title: 'No hole', index: 'https://x/' }, null] };
     const said = (change = {}, checked = 'all') => readNews(
       { file: async () => ({ checked, bytes: new TextEncoder().encode(JSON.stringify(news)) }) },
       async () => ({ kind: 'page', id: 'x', name: 'wizard.dog', from: 'wizard.dog', wrong: false, record: { owner: NEWS.from }, proofs: [{ lines: [{ ok: true }] }], ...change }),
     );
-    assert.deepEqual(await said(), { browser: news.browser, places: [{ to: 'wizard.dog', title: 'T', about: '' }] });
+    assert.deepEqual(await said(), { browser: news.browser, places: [{ to: 'wizard.dog', title: 'T', about: '' }], indexes: [{ title: 'Second', about: '', index: 'https://two.example/{name}' }] });
     assert.equal(await said({ record: { owner: 'D6jAsjkrEUmi6YPZF29D4vHouqNvThX6Dn' } }), null);
     assert.equal(await said({ proofs: [{ lines: [{ ok: true }, { ok: null }] }] }), null);
     assert.equal(await said({}, 'start'), null);
     assert.equal(await readNews(makeReader(SOURCES, world({ content: picture }))), null);
+  });
+
+  it('adds a suggested index behind the ones that are there', () => {
+    const offer = { title: 'x', index: 'https://two.example/{name}', tx: SOURCES.tx[0] };
+    const next = withIndex(SOURCES, offer);
+    assert.deepEqual(next, { ...SOURCES, index: [...SOURCES.index, offer.index] });
+    assert.deepEqual(withIndex(next, offer), next);
   });
 
   it('reads what people type', () => {

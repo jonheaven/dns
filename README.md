@@ -55,7 +55,27 @@ If one of those is false, it stops and says so.
 - `<a href="doge://wizard.dog/about">` opens another name. `/content/<inscription id>` loads an inscription, checked like every other file. `/r/blockheight` and its family work, and the padlock then says that part is the index’s word.
 - `window.dogeSite` has `name`, `path` and `query`.
 
-**It is made to be inscribed once.** News, such as places to visit or a newer version, comes from a name, and counts only when the holder that this file knows signed it. Nothing is ever replaced by itself: a copy you have keeps working, and you choose whether to save a new one.
+**Run an index the browser can ask.** Answer `GET <your address>/{name}` with this, allow every origin (`Access-Control-Allow-Origin: *`), and send status 404 when nobody holds the name:
+
+```json
+{
+  "name": "jon.doge",
+  "inscription_id": "<the claim>",
+  "owner": "<address that holds it>",
+  "satpoint": "<txid>:<vout>:<offset>",
+  "config_inscription_id": "<newest record, or null>",
+  "config_height": 6550001,
+  "records": { "site": "<inscription id>", "address": "D…" },
+  "status": "final",
+  "twins": []
+}
+```
+
+An `@handle` index answers the same, with `handle` in place of `name`. Anybody can add it under Settings, and when two indexes disagree the visitor sees both answers. A lie about the holder or the site record fails the check on the visitor’s own device.
+
+**Inscription viewers may lock it in.** Most let an inscription load other inscriptions and nothing else, so it can’t ask about names there. It says so, and points to a copy that works.
+
+**It is made to be inscribed once.** News, such as places to visit, another index to add, or a newer version, comes from a name, and counts only when the holder that this file knows signed it. Nothing is ever replaced by itself: a copy you have keeps working, and you choose whether to save a new one.
 
 ## Add names to your app
 

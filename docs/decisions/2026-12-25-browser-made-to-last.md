@@ -16,6 +16,10 @@ that will change has to live outside it.
 6. **Memory given by a stranger is thrown away.** Inside a sandbox the window's name is the only memory. Whoever opens a
    window can fill that in, so it counts only after a reload.
 
+7. **New indexes are suggested, never switched on.** They come with the same signed news. The visitor sees the address and
+   adds it, or doesn't. A suggestion can only add someone to ask; it can't take one away.
+8. **Locked in, it says so.** Viewers that forbid an inscription to ask anybody get a plain explanation and a way out.
+
 **Why, lens by lens** (ways of looking at it from each person's public record, not quotes or endorsements)
 
 | Lens | Where it lands |

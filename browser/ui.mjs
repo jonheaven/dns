@@ -1,5 +1,9 @@
-import { DEFAULTS, addressText, endingOf, followLink, isHandle, localSite, makeReader, openAddress, packPage, parseAddress, provePayTo, readNews, siteFiles } from './app.mjs';
+import { DEFAULTS, HOLES, addressText, endingOf, followLink, goodSource, isHandle, localSite, makeReader, openAddress, packPage, parseAddress, provePayTo, readNews, siteFiles, withIndex } from './app.mjs';
 import { qrCode } from './qr.mjs';
+
+/** A viewer that shows inscriptions may forbid them to ask anybody anything. Then no name can open, and that is worth saying. */
+let walled = false;
+document.addEventListener('securitypolicyviolation', (e) => (walled ||= e.effectiveDirective === 'connect-src'));
 
 const $ = (id) => document.getElementById(id);
 /** This page exactly as it was inscribed, so anyone can keep a copy that works from a disk. */
@@ -261,7 +265,12 @@ function drawBar() {
   $('note').hidden = !note;
   if (note) {
     $('note').className = note.bad ? 'bad' : '';
-    $('note').replaceChildren(el('p', note.text), button('.btn', () => {
+    $('note').replaceChildren(el('p', note.text), note.more && button('.btn.main', () => {
+      active.note = null;
+      note.then?.();
+      note.more[1]();
+      drawBar();
+    }, note.more[0]) || '', button('.btn', () => {
       active.note = null;
       note.then?.();
       drawBar();
@@ -344,7 +353,9 @@ function report(tab) {
   if (usesHost) lines.push({ ok: null, text: 'This page loads more by itself while it runs. That part comes from the content host and is not checked.' });
   const states = lines.filter((l) => !l.who).map((l) => l.ok);
   const hosts = [...new Set((result.said ?? []).map((s) => s.from))];
+  const wanted = (isHandle(result.name ?? '') ? sources.handle : sources.index).length;
   if (hosts.length > 1) lines.push({ ok: true, text: `${hosts.length} indexes agree: ${hosts.join(', ')}.` });
+  else if (hosts.length && wanted > 1) lines.push({ ok: null, text: `Only ${hosts[0]} answered. The other ${wanted > 2 ? 'indexes' : 'index'} did not, so nobody checked it for something it hides.` });
   else if (hosts.length) {
     lines.push({ ok: null, text: `Only one index was asked: ${hosts[0]}. It can’t forge the holder’s signature, but it could hide an earlier claim of this name or a newer record. In Settings you can add an index run by somebody else to catch that.` });
   }
@@ -374,7 +385,9 @@ async function load(tab, { choose = 0 } = {}) {
     if (here.page) await ownPage(tab, here, now);
     else await visit(tab, here, now, choose);
   } catch (e) {
-    if (now()) message(tab, 'That did not open', e.message, button('.btn.main', () => load(tab), 'Try again'));
+    // The browser says that it blocked something just after the request failed.
+    await new Promise((done) => setTimeout(done, 60));
+    if (now()) (walled ? lockedIn : couldNot)(tab, e);
   }
   clearTimeout(wait);
   if (!now()) return;
@@ -390,6 +403,15 @@ function stop(tab) {
   if (!tab.box.firstChild || tab.waiting) message(tab, 'Stopped', button('.btn.main', () => load(tab), 'Try again'));
   drawBar();
 }
+
+const couldNot = (tab, e) => message(tab, 'That did not open', e.message, button('.btn.main', () => load(tab), 'Try again'));
+const lockedIn = (tab) => {
+  const link = `${PUBLIC}#${hashOf(tab)}`;
+  message(tab, 'This viewer keeps the browser locked in', 'It shows the inscription, but does not let it ask anybody about names. The browser itself is fine. It works from here:',
+    el('p', outside(link)), el('div.row', button('.btn.main', () => copy(link), 'Copy the link'), keepACopy()),
+    el('p'), el('p.soft', 'A copy on your own disk works too.'));
+};
+const keepACopy = () => button('.btn', () => save(SELF, 'text/html', 'doge-browser.html'), 'Keep a copy of this browser');
 
 async function visit(tab, { to }, now, choose) {
   const address = parseAddress(to);
@@ -529,7 +551,7 @@ async function ownPage(tab, here, now) {
       el('div.drop', el('p', el('b', 'Made a site?'), ' Drop its folder here to see it the way visitors will, before you inscribe anything. It never leaves your device.'), el('div.row', button('.btn', () => pickFiles(true), 'Choose a folder'), button('.btn', () => pickFiles(false), 'Choose a file'))),
       el('h2', 'Yours to keep'),
       el('p.soft', disk ? 'This whole browser is one file. Favorites and history stay on this device.' : 'This whole browser is one file. This copy can’t remember favorites after you close it. A copy on your own disk can.'),
-      el('div.row', button('.btn', () => save(SELF, 'text/html', 'doge-browser.html'), 'Keep a copy of this browser')));
+      el('div.row', keepACopy()));
     show(tab, page);
     void news(places, now);
   } else if (here.page === 'history') {
@@ -582,6 +604,8 @@ function shibe() {
 
 /** Newer places and newer versions come from a name, signed by its holder, so this file never has to change for them. */
 let fresh = null;
+let offers = [];
+const lacks = (o) => Object.keys(HOLES).some((k) => o[k] && !sources[k].includes(o[k]));
 async function news(places, now) {
   try {
     const said = await readNews(reader);
@@ -593,19 +617,38 @@ async function news(places, now) {
       else if (next.checked === 'all' || (await reader.proveWhole(said.browser))) fresh = next;
     }
     if (fresh && now() && !store.get('later', []).includes(fresh.id)) {
-      active.note = { text: 'A newer version of this browser is on the chain. This one keeps working. You find the new one in the menu.', then: () => store.set('later', [...store.get('later', []), fresh.id]) };
+      active.note = { text: 'A newer version of this browser is on the chain. This one keeps working, and the new one stays in the menu.', more: ['Save it', () => save(fresh.bytes, 'text/html', 'doge-browser.html')], then: () => store.set('later', [...store.get('later', []), fresh.id]) };
+      drawBar();
+    }
+    offers = said.indexes.filter(lacks);
+    const unseen = offers.filter((o) => !store.get('offered', []).includes(o.title));
+    if (unseen.length && now() && !active.note) {
+      active.note = {
+        text: `There is another index to ask: ${unseen[0].title}. With two, one can’t hide something from you.`,
+        more: ['Look at it', () => go(active, { page: 'settings' })],
+        then: () => store.set('offered', [...store.get('offered', []), ...unseen.map((o) => o.title)]),
+      };
       drawBar();
     }
   } catch {
-    // News can wait.
+    // News can wait. Being locked in can't.
+    await new Promise((done) => setTimeout(done, 60));
+    if (!walled || !now()) return;
+    active.note = { text: 'This viewer does not let the browser ask anybody, so names won’t open here.', more: ['What now?', () => lockedIn(active)] };
+    drawBar();
   }
 }
 
 const ASK = {
-  index: ['Who holds a name', '{name}', 'Indexes, one per line. Two run by different people catch each other’s mistakes.'], handle: ['Who holds an @handle', '{name}', 'The same for @handles.'],
-  tx: ['Transactions', '{txid}', 'Any explorer works, because the id proves the bytes.'], next: ['What spent a transaction', '{txid}', 'This is how a big file is followed to its end.'],
-  live: ['Live facts for pages', '{path}', 'Some pages ask about the chain while they run, such as its height (/r/blockheight).'],
-  content: ['Files too big for one transaction', '{id}', 'Checked against the chain after they arrive.'],
+  index: ['Who holds a name', 'Indexes, one per line. Two run by different people catch each other’s mistakes.'], handle: ['Who holds an @handle', 'The same for @handles.'],
+  tx: ['Transactions', 'Any explorer works, because the id proves the bytes.'], next: ['What spent a transaction', 'This is how a big file is followed to its end.'],
+  live: ['Live facts for pages', 'Some pages ask about the chain while they run, such as its height (/r/blockheight).'],
+  content: ['Files too big for one transaction', 'Checked against the chain after they arrive.'],
+};
+const apply = (next) => {
+  store.set('sources', next);
+  // The rule about frames is fixed once a page is open.
+  location.reload();
 };
 function settingsPage(tab) {
   const check = (key, text) => {
@@ -625,11 +668,6 @@ function settingsPage(tab) {
   const areas = Object.fromEntries(Object.keys(ASK).map((k) => [k, Object.assign(el('textarea'), { value: sources[k].join('\n'), rows: Math.min(4, sources[k].length + 1), spellcheck: false })]));
   const said = el('span');
   said.setAttribute('role', 'status');
-  const apply = (next) => {
-    store.set('sources', next);
-    // The rule about frames is fixed once a page is open.
-    location.reload();
-  };
   return el('div.page', el('h1', 'Settings'), !disk && el('p.soft', 'This copy forgets everything when you close it. Keep a copy on your own disk to change that.'),
     el('h2', 'Looks'), theme,
     el('h2', 'New tabs open'), start,
@@ -651,17 +689,20 @@ function settingsPage(tab) {
         }
       }, 'Read a backup')),
     el('h2', 'Where to ask'), el('p.soft', 'This browser takes nobody’s word for it, but it has to ask somebody. Add your own node, or an index run by somebody else.'),
-    ...Object.entries(ASK).flatMap(([k, [title, , why]]) => {
+    ...offers.filter(lacks).map((o) => el('div.drop', el('b', o.title), o.about && el('p', o.about),
+      ...Object.keys(HOLES).filter((k) => o[k]).map((k) => el('div.fact', el('span', ASK[k][0]), el('code', o[k]))),
+      el('p.soft', 'Suggested by the holder of the name this browser gets its news from. You decide.'), button('.btn', () => apply(withIndex(sources, o)), 'Add it'))),
+    ...Object.entries(ASK).flatMap(([k, [title, why]]) => {
       const l = el('label', el('b', title), el('div.soft', why));
       areas[k].setAttribute('aria-label', title);
       return [l, areas[k]];
     }),
     el('p'), el('div.row', button('.btn.main', () => {
       const next = {};
-      for (const [k, [title, hole]] of Object.entries(ASK)) {
+      for (const [k, [title]] of Object.entries(ASK)) {
         next[k] = areas[k].value.split('\n').map((l) => l.trim()).filter(Boolean);
-        if (!next[k].length || next[k].some((l) => !/^https?:\/\/[^\s"'<>;,]+$/.test(l) || !l.includes(hole))) {
-          said.textContent = `${title}: each line needs to be a web address with ${hole} in it.`;
+        if (!next[k].length || next[k].some((l) => !goodSource(k, l))) {
+          said.textContent = `${title}: each line needs to be a web address with ${HOLES[k]} in it.`;
           return;
         }
       }
