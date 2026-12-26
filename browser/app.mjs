@@ -498,6 +498,15 @@ function insidePage($) {
   if ($.tail.includes('#')) addEventListener('DOMContentLoaded', () => (location.hash = $.tail.slice($.tail.indexOf('#'))));
 }
 
+/**
+ * Somebody else's page as a file that stays in its box. Files opened from one disk can share what they save, so without
+ * the box a saved page could change the settings of a saved copy of this browser.
+ */
+export function boxed(html, name) {
+  const safe = (s) => s.replaceAll('&', '&amp;').replaceAll('"', '&quot;').replaceAll('<', '&lt;');
+  return `<!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width"><title>${safe(name)}</title><style>html,body{margin:0;height:100%}iframe{border:0;display:block;width:100%;height:100%}</style><iframe sandbox="allow-scripts allow-forms allow-modals" referrerpolicy="no-referrer" srcdoc="${safe(html)}"></iframe>`;
+}
+
 const dataUrl = (type, bytes) => {
   let s = '';
   for (let i = 0; i < bytes.length; i += 8192) s += String.fromCharCode(...bytes.subarray(i, i + 8192));
@@ -608,7 +617,7 @@ export async function packPage(html, at, { fileAt, reader, contentHost, used, pa
   return {
     html: `<!doctype html><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="${rules}"><script>${start}<\/script>${body}`,
     // The same page without us, to keep on a disk.
-    save: `<!doctype html><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="${rules}">${body}`,
+    save: boxed(`<!doctype html><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="${rules}">${body}`, at.name ?? at.id),
     title: (doc.querySelector('title')?.textContent ?? '').trim().replace(/\s+/g, ' ').slice(0, 80),
     icon: icon.startsWith('data:image/') ? icon : '',
     load,

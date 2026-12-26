@@ -4,7 +4,7 @@ import { execFileSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import { describe, it } from 'node:test';
-import { NEWS, addressText, followLink, localSite, makeReader, openAddress, parseAddress, provePayTo, readNews } from './app.mjs';
+import { NEWS, addressText, boxed, followLink, localSite, makeReader, openAddress, parseAddress, provePayTo, readNews } from './app.mjs';
 import { qrCode } from './qr.mjs';
 import { lookKey, readInscription, readTx } from '../reference/verify.mjs';
 import { pack } from './build.mjs';
@@ -255,6 +255,13 @@ describe('the Doge browser', () => {
     assert.equal(await at('/nope'), null);
     const one = localSite([{ path: 'cat.png', bytes: new Uint8Array(1) }], makeReader(SOURCES, world()));
     assert.equal((await one.reader.file(await one.fileAt('/'))).type, 'image/png');
+  });
+
+  it('keeps a saved page in its box', () => {
+    const page = boxed('<p title="a">&amp;</p>"></iframe><script>out()</script>', 'x"><script>out()</script>');
+    assert.equal(page.match(/<script/g), null);
+    assert.equal(page.match(/<iframe [^>]*>/g).length, 1);
+    assert.ok(page.includes(' sandbox="allow-scripts allow-forms allow-modals" ') && !page.includes('allow-same-origin'));
   });
 
   it('draws the QR code a phone expects', () => {
