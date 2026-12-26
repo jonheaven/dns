@@ -6,7 +6,8 @@
  *
  * It talks to nobody. You give it two functions, so it works with any index and any content host:
  *
- *   records(name) → the name's records ({ url, site, cname, ... }, `{}` when it has none), or null when nobody holds it
+ *   records(name) → the name's records ({ url, site, cname, ... }, `{}` when it has none), or null when nobody holds it.
+ *                   A subname (§5.9) is asked for the same way: null when it has no records
  *   content(id)   → the inscription's text when it is JSON or plain text, or null for anything else
  *
  * Showing the result safely is your part: see "What a client must do" in spec §7.3.
@@ -27,6 +28,7 @@ const isObject = (v) => Boolean(v) && typeof v === 'object' && !Array.isArray(v)
 /**
  * @returns one of
  *   { kind: 'unregistered', name }                 nobody holds the name
+ *   { kind: 'no-subname', name, parent }           `pay.jon.doge` when nobody wrote it: it is not free to claim
  *   { kind: 'link', name, from, url }              show where it goes, then let the visitor continue
  *   { kind: 'page', name, from, id, website }      show this inscription, sandboxed
  *   { kind: 'not-found', name, from, path, id, website }  no such page; `id` is the site's own error page, or null
@@ -37,7 +39,8 @@ const isObject = (v) => Boolean(v) && typeof v === 'object' && !Array.isArray(v)
 export async function openName(rawName, path, { records, content }) {
   const name = lower(String(rawName).trim());
   const own = await records(name);
-  if (!own) return { kind: 'unregistered', name };
+  const parent = parentOf(name);
+  if (!own) return parent ? { kind: 'no-subname', name, parent } : { kind: 'unregistered', name };
 
   let from = name;
   let { url, site } = own;
@@ -62,10 +65,16 @@ export async function openName(rawName, path, { records, content }) {
   return { kind: 'not-found', name, from, path, id: await findFile(map, '/404', content), website };
 }
 
+/** `jon.doge` for the subname `pay.jon.doge`, or null for a name (spec §5.9). */
+export const parentOf = (name) => (/^[^@].*\..*\./.test(name) ? name.split('.').slice(-2).join('.') : null);
+
+/** Where to pay: a name pays its `address`, else its holder. A subname pays its own `address` or nobody (spec §5.9). */
+export const payTo = (name, records, holder) => records.address || (parentOf(name) ? null : holder) || null;
+
 /** The other name, when `cname` is a different name of the same kind. */
 export function aliasOf(name, cname) {
   const other = lower(String(cname ?? '').trim());
-  return other && other !== name && other.startsWith('@') === name.startsWith('@') ? other : null;
+  return other && other !== name && other.startsWith('@') === name.startsWith('@') && !parentOf(other) ? other : null;
 }
 
 /** A site map from an inscription's text, or null when it is an ordinary page (spec §7.1). */

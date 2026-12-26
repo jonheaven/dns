@@ -18,6 +18,7 @@ test('reads every body as the spec says', () => {
     if (!got) continue;
     if (v.op) assert.equal(got.op, v.op, v.id);
     if (v.name !== undefined) assert.equal(got.name, v.name, v.id);
+    assert.equal(got.parent, v.parent, v.id);
     const { site, ...records } = got.records;
     if (v.site_is_self !== undefined) assert.equal(site === 'this', v.site_is_self, v.id);
     if (v.sets) assert.deepEqual(site === undefined || site === 'this' ? records : { ...records, site }, v.sets, v.id);
@@ -57,7 +58,7 @@ test('the blocks of vectors/chain.json give the names it lists', () => {
     s.blocks.forEach((hexes, i) => index.block(s.first + i, hexes));
     for (const want of s.names) {
       const row = index.name(want.name);
-      const got = { name: row.name, id: row.id, owner: row.owner, records: row.records, configured: row.configured, status: row.status };
+      const got = { name: row.name, id: row.id, owner: row.owner, records: row.records, configured: row.configured, status: row.status, subnames: row.subnames };
       assert.deepEqual({ ...got, key: [row.key.height, row.key.tx, row.key.vout] }, want, s.title);
     }
     for (const name of s.missing) assert.equal(index.name(name), undefined, name);

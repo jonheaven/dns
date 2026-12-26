@@ -26,6 +26,9 @@ that will change has to live outside it.
 11. **It always starts.** Damaged memory is left out, and a page that was open when the browser died waits for a click.
 12. **It promises only what it holds to.** A page can carry off what you type through a link you click, as on any website,
     so the file says that instead of claiming that nothing can leave.
+13. **It knows subnames before they start.** `pay.jon.doge` counts from block 6,550,000 (spec §5.9), and this file is
+    inscribed once. It checks one with the coin and the key of its parent, never pays the parent in its place, and
+    refuses an address that the holder did not sign.
 
 **Why, lens by lens** (ways of looking at it from each person's public record, not quotes or endorsements)
 

@@ -469,7 +469,7 @@ async function visit(tab, { to }, now, choose) {
   tab.result = result;
   if (result.kind === 'disagree') return askWhich(tab, result);
   if (result.twins.length) {
-    tab.note = { bad: true, text: `Careful: ${result.twins.length === 1 ? 'another name looks' : `${result.twins.length} other names look`} exactly like ${result.name} and may belong to somebody else. Copy the name from a place you trust.` };
+    tab.note = { bad: true, text: `Careful: ${result.twins.length === 1 ? 'another name looks' : `${result.twins.length} other names look`} exactly like ${result.record?.parent ?? result.name} and may belong to somebody else. Copy the name from a place you trust.` };
   }
   if (result.wrong) {
     report(tab);
@@ -491,6 +491,10 @@ async function draw(tab, address, now) {
     report(tab);
     const website = !isHandle(result.name) && /\.(com|org|net|io|co|gov|edu|xyz|info|app|dev|lol|uk|de|fr)$/i.test(result.name);
     return message(tab, `Nobody holds ${result.name}`, `It is free, as far as ${[...new Set(result.said.map((s) => s.from))].join(' and ')} can tell. Whoever inscribes the name first, as plain text and nothing else, holds it.`, website && el('p', 'Looking for the ordinary website? ', outside(`https://${result.name}${address.path}`)));
+  }
+  if (result.kind === 'no-subname') {
+    report(tab);
+    return message(tab, `${result.parent} has no ${result.name}`, `Only whoever holds ${result.parent} can make it, and they did not. It is not free to claim.`, button('.btn.main', () => go(tab, { to: result.parent }), `Open ${result.parent}`));
   }
   if (result.kind === 'link') {
     report(tab);
@@ -590,9 +594,11 @@ async function profile(tab) {
     }
   }
   box.append(el('h1', result.name), el('p', r.content || 'This name has no site yet.'));
-  const facts = { Holder: result.record.owner, Lightning: r.lightning, Nostr: r.nostr, ...(r.txt && typeof r.txt === 'object' ? r.txt : {}) };
+  const { parent } = result.record;
+  if (parent) box.append(el('p.soft', `This is a part of ${parent}. Whoever holds ${parent} wrote it, and can change or remove it.`));
+  const facts = { [parent ? `Holder of ${parent}` : 'Holder']: result.record.owner, Lightning: r.lightning, Nostr: r.nostr, ...(r.txt && typeof r.txt === 'object' ? r.txt : {}) };
   for (const [k, v] of Object.entries(facts)) if (typeof v === 'string' && v) box.append(el('div.fact', el('span', k), el('code', v)));
-  box.append(el('p'), button('.btn.main', () => openSheet('pay'), `Send DOGE to ${result.name}`));
+  if (!parent || r.address) box.append(el('p'), button('.btn.main', () => openSheet('pay'), `Send DOGE to ${result.name}`));
   return box;
 }
 
@@ -603,7 +609,7 @@ function remember(tab, to) {
     Object.assign(known, { title: tab.title, icon: face });
     store.set('favorites', favorites);
   }
-  if (tab.quiet || !settings.history || !tab.result || ['unregistered', 'disagree'].includes(tab.result.kind)) return;
+  if (tab.quiet || !settings.history || !tab.result || ['unregistered', 'no-subname', 'disagree'].includes(tab.result.kind)) return;
   visited = [{ to, title: tab.title, at: Date.now() }, ...visited.filter((v) => v.to !== to)].slice(0, 400);
   store.set('history', visited);
 }
@@ -933,6 +939,9 @@ const item = (sign, text, run, key) => button('.item', () => {
 }, icon(sign), text, key && el('kbd', key));
 const shareLink = () => `${/^https?:$/.test(location.protocol) ? location.href.split('#')[0] : PUBLIC}#${hashOf(active)}`;
 
+/** A subname without an address of its own can't be paid. */
+const canPay = (r) => Boolean(r?.owner && (!r.parent || r.records.address));
+
 const SHEETS = {
   web() {
     const { website, from, proofs } = active.result;
@@ -954,11 +963,12 @@ const SHEETS = {
       el('h2', { good: 'Checked against the chain', part: 'Partly checked', wrong: 'Stopped: this does not add up', none: 'Nothing to check here' }[active.state]),
       active.via && el('p', `The site belongs to ${active.via}.`),
       list,
-      r && el('div.fact', el('span', 'Holder'), el('code', r.owner ?? 'nobody')),
+      r?.parent && el('p', `${name} is a part of ${r.parent}. Whoever holds ${r.parent} can change or remove it.`),
+      r && el('div.fact', el('span', r.parent ? `Holder of ${r.parent}` : 'Holder'), el('code', r.owner ?? 'nobody')),
       r && el('div.fact', el('span', 'Claimed in'), el('code', r.claim)),
       active.used?.size > 0 && el('div.fact', el('span', 'Files'), el('span', `${active.used.size}, ${[...active.used.values()].reduce((n, f) => n + f.bytes.length, 0).toLocaleString()} bytes`)),
       active.frame && el('p.soft', 'A site runs in a box of its own. It can’t see your other tabs, your files or a wallet. What you type into it can still leave through a link you click, so never type wallet words, keys or passwords into one.'),
-      r?.owner && button('.btn', () => openSheet('pay'), `Send DOGE to ${name}`),
+      canPay(r) && button('.btn', () => openSheet('pay'), `Send DOGE to ${name}`),
     ];
   },
   menu() {
@@ -991,10 +1001,10 @@ const SHEETS = {
       item('full', 'Full screen', fullScreen),
       active.pages?.length > 1 && item('pages', `Pages of this site (${active.pages.length})`, () => openSheet('pages')),
       active.result?.website && item('out', 'Its ordinary website', () => openSheet('web')),
-      active.result?.record && item('clock', 'Earlier versions', () => openSheet('past')),
+      active.result?.record && !active.result.record.parent && item('clock', 'Earlier versions', () => openSheet('past')),
       ...(kindNow() ? addons.filter((a) => fits(a, kindNow().type)).map((a) => item('box', `Open with ${a.title}`, () => go(active, { to: openWith(a, kindNow().id) }))) : []),
       here.to && item('share', 'Share', () => openSheet('share')),
-      active.result?.record?.owner && item('coin', `Send DOGE to ${active.here.name}`, () => openSheet('pay')),
+      canPay(active.result?.record) && item('coin', `Send DOGE to ${active.here.name}`, () => openSheet('pay')),
       globalThis.speechSynthesis && (active.frame && active.page || active.box.querySelector('pre')) && (speechSynthesis.speaking ? item('voice', 'Stop reading', () => speechSynthesis.cancel()) : item('voice', 'Read it to me', readAloud)),
       active.log?.length > 0 && item('warn', `Problems on this page (${active.log.length})`, () => openSheet('log')),
       site && el('hr'),

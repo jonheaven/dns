@@ -1,6 +1,6 @@
 // The Doge browser: one page that opens Dogecoin names and checks what it shows. `build.mjs` packs it into one file.
-import { openName, parseSiteMap, findFile } from '../reference/resolve.mjs';
-import { checkRecordWriter, claimsName, dnsBody, lookKey, looseCommas, lowerName, paysAddress, readInscription, readTx, recordText } from '../reference/verify.mjs';
+import { openName, parentOf, parseSiteMap, payTo, findFile } from '../reference/resolve.mjs';
+import { isDogecoinAddress, checkRecordWriter, claimsName, dnsBody, lookKey, looseCommas, lowerName, paysAddress, readInscription, readTx, recordText } from '../reference/verify.mjs';
 
 /** The number of this file. News about a newer one has to have a higher number. */
 export const VERSION = 1;
@@ -253,7 +253,20 @@ export function makeReader(sources, get, shelf = null) {
   });
 
   /** What every index says about a name: [{ from, record }], record null when it says nobody holds it. */
-  const answers = (name) => once(`name ${name}`, async () => {
+  const answers = async (name) => {
+    const said = await told(name);
+    const parent = parentOf(name);
+    if (!parent) return said;
+    // Whoever holds the parent wrote the subname, so its answer is only worth something with the parent's beside it.
+    const above = await told(parent);
+    return said.map((s) => {
+      const up = above.find((a) => a.from === s.from)?.record;
+      if (!s.record || !up) return { ...s, record: null };
+      const { claim, owner, satpoint, pending } = up;
+      return { ...s, record: { ...s.record, name, parent, claim, owner, satpoint, pending } };
+    });
+  };
+  const told = (name) => once(`name ${name}`, async () => {
     const all = await Promise.all(sources[isHandle(name) ? 'handle' : 'index'].map(async (url) => {
       try {
         const res = await ask(url.replace('{name}', encodeURIComponent(name)), NOW);
@@ -394,11 +407,12 @@ export async function olderSites(name, reader) {
 export async function proveName(name, record, reader) {
   const lines = [];
   const { claim, owner, satpoint, config, records } = record;
+  const held = record.parent ?? name;
   if (!INSCRIPTION_ID.test(claim) || !owner) return [{ ok: false, text: 'The index did not say which inscription is the name.' }];
   try {
     const file = await reader.file(claim);
-    const ok = claims(words(file.bytes), name);
-    lines.push({ ok: ok && file.checked === 'all' ? true : ok ? null : false, text: !ok ? `That inscription does not claim ${name}.` : file.checked === 'all' ? `The inscription that claims ${name} is real.` : `The claim of ${name} could not be checked against the chain.` });
+    const ok = claims(words(file.bytes), held);
+    lines.push({ ok: ok && file.checked === 'all' ? true : ok ? null : false, text: !ok ? `That inscription does not claim ${held}.` : file.checked === 'all' ? `The inscription that claims ${held} is real.` : `The claim of ${held} could not be checked against the chain.` });
   } catch (e) {
     lines.push({ ok: null, text: `The claim could not be checked. ${e.message}` });
   }
@@ -428,7 +442,7 @@ export async function proveName(name, record, reader) {
     }
     if (records.site ? site !== records.site.toLowerCase() : url !== records.url) lines.push({ ok: null, text: 'The holder signed the newest record, but an older one set the site.' });
     else if (signed.bound) lines.push({ ok: true, text: 'The holder’s key signed the record that sets this site, every byte of it.' });
-    else if (record.configHeight >= LOCK_FROM) lines.push({ ok: false, text: 'The record that sets this site has the older lock. From block 6,550,000 such a record does not count.' });
+    else if (record.parent || record.configHeight >= LOCK_FROM) lines.push({ ok: false, text: 'The record that sets this site has the older lock. From block 6,550,000 such a record does not count.' });
     else lines.push({ ok: true, text: 'The holder’s key signed the record that sets this site. It uses the older lock, which counts only before block 6,550,000, so its wording rests on that transaction being in an earlier block.' });
     // Beside a site, the link to an ordinary website is only an offer, so an older record that set it is no warning.
     if (records.site && records.url && url === records.url) lines.push({ ok: true, link: true, text: 'The same record sets the link to its ordinary website.' });
@@ -444,6 +458,7 @@ export async function proveName(name, record, reader) {
  */
 export async function provePayTo(name, record, reader) {
   const { owner, satpoint, config, records } = record;
+  if (!payTo(name, records, owner)) return { address: '', ok: false, text: `${name} has no address of its own, so there is nothing to pay. Ask whoever holds ${record.parent}. Do not guess.` };
   const [txid, vout] = String(satpoint).split(':');
   // An old answer would name whoever held it before, with every signature right. So somebody else is asked about the coin.
   const gone = await soon(reader.spent(txid, Number(vout)), 8_000);
@@ -452,21 +467,23 @@ export async function provePayTo(name, record, reader) {
     : { address, ok: null, text: `${said} But nobody else could be asked whether the name was sold since. Check with the person you are paying.` });
   let text = 'This is what the index says. It could not be proved here, so check it with the person you are paying.';
   try {
-    if (!records.address || records.address === owner) {
+    if (!record.parent && (!records.address || records.address === owner)) {
       if (paysAddress(await reader.tx(txid), Number(vout), owner)) return sure(owner, 'This is the address that holds the name.');
       return { address: '', ok: false, text: 'The index names the wrong holder. Do not pay.' };
     }
     const reveal = await reader.tx(config.slice(0, 64));
     const signed = checkRecordWriter(reveal, await reader.tx(reveal.inputs[0].txid), owner);
     const body = recordBody(words(readInscription(reveal)?.body ?? new Uint8Array()), name);
-    if (signed.bound && body && recordText(body, 'address', 'rev')?.trim() === records.address) {
+    const written = body && recordText(body, 'address', 'rev')?.trim();
+    if (signed.bound && written === records.address) {
       return sure(records.address, 'The holder’s key signed this address, every byte of it.');
     }
-    if (signed.signed) text = 'The holder signed this record with the older lock, which does not protect every letter of it. Check the address with the person you are paying. The holder can fix this by saving the address again.';
+    if (signed.bound && (written === '' || isDogecoinAddress(written ?? ''))) return { address: '', ok: false, text: 'The index gives another address than the one the holder signed. Do not pay.' };
+    if (signed.signed && !signed.bound) text = 'The holder signed this record with the older lock, which does not protect every letter of it. Check the address with the person you are paying. The holder can fix this by saving the address again.';
   } catch {
     // Then it stays unproved.
   }
-  return { address: records.address || owner, ok: null, text };
+  return { address: payTo(name, records, owner), ok: null, text };
 }
 
 /**
@@ -913,7 +930,7 @@ export async function packPage(html, at, { fileAt, reader, contentHost, used, pa
 /** Other names that look exactly like this one (spec §6.1): what the indexes say, and the plain spelling, asked for here. */
 async function twinsOf(name, said, reader) {
   const look = lookKey(name);
-  const found = new Set(said.flatMap((s) => s.record?.twins ?? []).filter((t) => typeof t === 'string' && lookKey(t) === look));
+  const found = new Set(said.flatMap((s) => s.twins ?? []).filter((t) => typeof t === 'string' && lookKey(t) === look));
   if (look !== name && !found.has(look)) {
     const plain = await reader.answers(look).catch(() => []);
     if (plain.some((s) => s.record)) found.add(look);
@@ -960,7 +977,9 @@ export async function openAddress(address, reader, choose = 0) {
     if (record) proofs.push({ name, lines: await proveName(name, record, reader) });
   }
   const site = known.get(shown.from)?.record?.records.site;
-  const twins = await twinsOf(address.name, said, reader);
+  // What looks like a subname is a subname of something that looks like its parent.
+  const above = said[pick].record?.parent;
+  const twins = await twinsOf(above ?? address.name, above ? await reader.answers(above) : said, reader);
   return { ...shown, record: said[pick].record, said, proofs, site, twins, maps, wrong: proofs.some((p) => p.lines.some((l) => l.ok === false)) };
 }
 

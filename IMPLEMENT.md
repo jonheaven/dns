@@ -75,7 +75,15 @@ If the map is too big for one transaction, inscribe `{"map":{…}}` as a JSON fi
 
 A removed page needs a new full map. `/404` is the site’s own error page. [tools/site.mjs](tools/site.mjs) does all of this from a folder.
 
-Optional record keys, all ignored when omitted: `nostr` (64 hex or `npub1…`), `lightning` (`user@host` or `lnurl1…`), `addresses` (up to 8 extra Dogecoin pay-tos), `txt` (short free-form keys). `subdomains` is reserved: do not offer it, and never resolve `pay.jon.doge` from it (spec §7).
+Optional record keys, all ignored when omitted: `nostr` (64 hex or `npub1…`), `lightning` (`user@host` or `lnurl1…`), `addresses` (up to 8 extra Dogecoin pay-tos), `txt` (short free-form keys).
+
+**A subname.** From block 6,550,000 the holder of `jon.doge` can write `pay.jon.doge` with the same config (spec §5.9):
+
+```json
+{"p":"dns","op":"config","name":"pay.jon.doge","address":"D..."}
+```
+
+The parent’s holder signs it. It is not a name: nobody claims it, sells it or wears it. Selling `jon.doge` ends all of its subnames, and it can have 100 at a time. To remove one, clear the records it has with `""`. **If you pay names:** a subname pays its own `address` or nobody. Never use the parent’s address or holder instead.
 
 **A pay-to needs a correct checksum.** `address` and every entry of `addresses` is a mainnet address that starts with `D`, `9` or `A` and passes Base58Check. A mistyped one is ignored by every indexer, so check it before you inscribe. `isDogecoinAddress` in [reference/verify.mjs](reference/verify.mjs) does it.
 
@@ -168,7 +176,7 @@ Accept the name only when all of these hold:
 
 - Exactly one `.`. Left part is the label, right part is the namespace.
 - ASCII in each part is `[a-z0-9-]` after lowercasing. No underscore, no leading or trailing hyphen.
-- No space, `/ ? # @ :`, or a second dot (`a.b.doge` is rejected).
+- No space, `/ ? # @ :`, or a second dot (`a.b.doge` is never a name; in a config it can be a subname, spec §5.9).
 - Each part is 1–63 Unicode scalars.
 - Non-ASCII scalars are letters, numbers, combining marks, or emoji. Emoji means Unicode 18.0 `Extended_Pictographic`, plus skin-tone modifiers and regional indicators. `⭐.doge` is valid. ASCII `#` and `*` are not.
 - Namespace is not `bitmap` and does not start with `dogemap`.

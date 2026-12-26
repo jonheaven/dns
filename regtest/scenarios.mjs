@@ -308,6 +308,101 @@ export const scenarios = {
     assert.equal(row.owner, bob.address);
   },
 
+  'only the holder of a name writes its subnames': async (c) => {
+    const [ann, bob] = [person(), person()];
+    await inscribe(c, 'jon.doge', ann);
+    const early = await inscribe(c, json('config', 'pay.nobody.doge', { address: ann.address }), ann);
+    const mine = await inscribe(c, json('config', 'Pay.jon.doge', { address: ann.address }), ann);
+    const his = await inscribe(c, json('config', 'pay.jon.doge', { address: bob.address }), bob);
+    // Landing at the holder's address is not a signature.
+    const gift = await inscribe(c, json('config', 'pay.jon.doge', { address: bob.address }), bob, { outs: [to(ann)] });
+    const loose = await inscribe(c, json('config', 'pay.jon.doge', { address: bob.address }), ann, { committed: false });
+    const tries = [];
+    for (const body of ['pay.jon.doge', json('reg', 'shop.jon.doge', { address: bob.address }), json('primary', 'pay.jon.doge'), json('config', 'a.pay.jon.doge', { content: 'gm' })]) {
+      tries.push(await inscribe(c, body, ann));
+    }
+    await inscribe(c, json('config', 'pay.jon.doge', { content: 'tips' }), ann);
+    const index = await c.index();
+    assert.deepEqual([early, mine, his, gift, loose].map((tx) => outcome(index, tx)), ['no-such-name', 'applied', 'not-holder', 'not-signed', 'not-signed']);
+    for (const tx of tries) assert.equal(outcome(index, tx), undefined);
+    assert.deepEqual(index.subname('pay.jon.doge').records, { address: ann.address, content: 'tips' });
+    assert.equal(index.subname('shop.jon.doge'), undefined);
+    assert.equal(index.name('pay.jon.doge'), undefined);
+    assert.deepEqual([index.name('jon.doge').records, index.name('jon.doge').configured], [{}, false]);
+  },
+
+  'a sale ends every subname, and clearing one ends that one': async (c) => {
+    const [ann, bob] = [person(), person()];
+    const name = await inscribe(c, 'club.doge', ann);
+    for (const label of ['pay', 'blog', 'constructor']) await inscribe(c, json('config', `${label}.club.doge`, { address: ann.address }), ann);
+    await inscribe(c, json('config', 'blog.club.doge', { address: '' }), ann);
+    await inscribe(c, json('config', 'never.club.doge', { address: '' }), ann);
+    assert.deepEqual(Object.keys((await c.index()).name('club.doge').subnames).sort(), ['constructor', 'pay']);
+    // To the same address: nothing changes.
+    const fee = c.give(to(ann, 20_000_000), to(ann, 20_000_000), to(bob, 20_000_000));
+    const same = pay([at(name, 0, ann), at(fee, 1, ann, 20_000_000)], [to(ann)]);
+    await c.mine([fee, same]);
+    assert.equal(Object.keys((await c.index()).name('club.doge').subnames).length, 2);
+    const sale = pay([at(same, 0, ann), at(fee, 2, ann, 20_000_000)], [to(bob)]);
+    await c.mine([sale]);
+    assert.deepEqual((await c.index()).name('club.doge').subnames, {});
+    const late = await inscribe(c, json('config', 'pay.club.doge', { address: ann.address }), ann);
+    await inscribe(c, json('config', 'pay.club.doge', { content: 'new' }), bob);
+    // Back to the first holder: the old ones do not come back.
+    let index = await c.index();
+    assert.equal(outcome(index, late), 'not-holder');
+    assert.deepEqual(index.subname('pay.club.doge').records, { content: 'new' });
+    await c.mine([pay([at(sale, 0, bob), at(fee, 3, bob, 20_000_000)], [to(ann)])]);
+    index = await c.index();
+    assert.deepEqual([index.name('club.doge').owner, index.name('club.doge').subnames], [ann.address, {}]);
+  },
+
+  'a subname goes when an earlier claim takes the name': async (c) => {
+    const [ann, bob] = [person(), person()];
+    const a = make(c, 'early.doge', ann);
+    await c.mine([a.commit]);
+    await inscribe(c, 'early.doge', bob);
+    await inscribe(c, json('config', 'pay.early.doge', { address: bob.address }), bob);
+    assert.equal((await c.index()).subname('pay.early.doge').records.address, bob.address);
+    await c.mine([a.reveal]);
+    const row = (await c.index()).name('early.doge');
+    assert.deepEqual([row.owner, row.subnames], [ann.address, {}]);
+  },
+
+  'a name has at most 100 subnames': async (c) => {
+    const ann = person();
+    await inscribe(c, 'many.doge', ann);
+    const write = async (labels, more) => {
+      const all = labels.map((l) => make(c, json('config', `${l}.many.doge`, more), ann));
+      await c.mine(all.map((x) => x.commit));
+      await c.mine(all.map((x) => x.reveal));
+      return all.map((x) => x.reveal);
+    };
+    await write(Array.from({ length: 100 }, (_, i) => `n${i}`), { content: 'gm' });
+    const [over] = await write(['over'], { content: 'gm' });
+    // One that is there can still change, and one that goes makes room.
+    await write(['n7'], { content: 'wow' });
+    let index = await c.index();
+    assert.equal(outcome(index, over), 'full');
+    assert.deepEqual([index.subname('over.many.doge'), index.subname('n7.many.doge').records], [undefined, { content: 'wow' }]);
+    await write(['n8', 'next'], { content: '' });
+    await write(['next'], { content: 'gm' });
+    index = await c.index();
+    assert.deepEqual([Object.keys(index.name('many.doge').subnames).length, index.subname('n8.many.doge')], [100, undefined]);
+    assert.ok(index.subname('next.many.doge'));
+  },
+
+  'subnames start at their block and do not count from before it': async (c) => {
+    const ann = person();
+    await inscribe(c, 'start.doge', ann);
+    const early = await inscribe(c, json('config', 'pay.start.doge', { content: 'early' }), ann);
+    const from = c.height + 2;
+    await inscribe(c, json('config', 'blog.start.doge', { content: 'on time' }), ann);
+    const index = await c.index({ subnamesFrom: from });
+    assert.equal(outcome(index, early), undefined);
+    assert.deepEqual(Object.keys(index.name('start.doge').subnames), ['blog']);
+  },
+
   'a claim of work must be met': async (c) => {
     const [ann, bob] = [person(), person()];
     const body = json('reg', 'worked.doge', { bitworkr: '0' });

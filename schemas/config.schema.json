@@ -23,8 +23,8 @@
     "name": {
       "type": "string",
       "minLength": 3,
-      "maxLength": 127,
-      "description": "label.namespace — SNS UTF-8 charset (emoji ok); one dot; no spaces"
+      "maxLength": 191,
+      "description": "A name, label.namespace, or from block 6,550,000 a subname such as pay.jon.doge (spec §5.9). SNS UTF-8 charset (emoji ok); no spaces"
     },
     "address": {
       "type": "string",
@@ -95,13 +95,6 @@
         "object",
         "null"
       ]
-    },
-    "subdomains": {
-      "type": "string",
-      "description": "Reserved, not ready (spec §7). 64 hex."
-    },
-    "merkle": {
-      "type": "string"
     },
     "tlsa": {
       "type": "array",

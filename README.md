@@ -34,11 +34,13 @@ The last step writes one small record. Inscribe it from the address that holds t
 
 **Want somebody else to run the site?** Keep the name in a cold wallet and set `"cname": "jon-site.doge"` on it once. Whoever holds `jon-site.doge` can then change the site, and can never touch `jon.doge`.
 
+**Want more than one address or site?** From block 6,550,000 the holder of `jon.doge` can write `pay.jon.doge` or `blog.jon.doge` with the same kind of record: `{"p":"dns","op":"config","name":"pay.jon.doge","address":"D…"}`. They cost no name of their own and always belong to whoever holds `jon.doge`. Sell it and they are gone, so an old `pay.jon.doge` never goes on paying the seller. [The rules](spec.md#59-subnames-normative-from-block-6550000).
+
 Already have a record? `node tools/site.mjs check record.json` says in plain words whether it is right.
 
 ## Open names without trusting anybody
 
-[`browser/doge-browser.html`](browser/doge-browser.html) is a web browser in one 144 KB file. Open it from your disk or inscribe it: it needs no app and no server of its own. Type a name and the site fills the window. Press the padlock to see what was proved, on your own device:
+[`browser/doge-browser.html`](browser/doge-browser.html) is a web browser in one 148 KB file. Open it from your disk or inscribe it: it needs no app and no server of its own. Type a name and the site fills the window. Press the padlock to see what was proved, on your own device:
 
 - **The files are the chain’s.** An inscription’s id is a hash of its bytes, so a host can’t swap one.
 - **The holder set the site.** It checks the signature on the record against the address that holds the name.
@@ -122,7 +124,7 @@ Keys the spec doesn’t know are ignored, so your own features can ride in the s
 
 | | |
 | --- | --- |
-| [spec.md](spec.md) | The full rules, now v1.10, with a changelog at the end |
+| [spec.md](spec.md) | The full rules, now v1.11, with a changelog at the end |
 | [committed-envelope.md](committed-envelope.md) | How a name is inscribed so nobody can change it on the way |
 | [bitwork.md](bitwork.md), [rarity.md](rarity.md) | Optional extras: vanity ids, rarity tiers |
 | [examples/](examples), [schemas/](schemas) | Records to copy, and JSON schemas |

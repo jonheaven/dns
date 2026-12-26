@@ -5,8 +5,9 @@
  * checked against each other. `vectors/conformance.json` runs against it.
  *
  *   readName(text)   the stored form of a name, or null when it is not one
+ *   readSubname(text)  { name, parent } of `pay.jon.doge`, or null (§5.9)
  *   readReveal(tx)   { type, body } of the inscription in a transaction from `readTx`, or null (§5.0)
- *   readBody(bytes)  { op: 'register' | 'config' | 'primary', name, records } or null
+ *   readBody(bytes)  { op: 'register' | 'config' | 'primary', name, records } or null; a config of a subname has `parent` too
  *   overlay(a, b)    the records of a name after a config
  *
  * The letters, numbers and emoji come from the engine that runs this file. The spec fixes Unicode 18.0: an older engine does
@@ -80,6 +81,16 @@ export function readName(raw) {
   return parts[1] === 'bitmap' || parts[1].startsWith('dogemap') ? null : text;
 }
 
+/** A subname: one more part in front of a name (§5.9). It does not trim either. */
+export function readSubname(raw) {
+  if (typeof raw !== 'string') return null;
+  const dot = raw.indexOf('.');
+  const parent = readName(raw.slice(dot + 1));
+  // The first part follows the same rules as any label, so it is read as one.
+  const label = parent && readName(`${raw.slice(0, dot)}.doge`)?.slice(0, -5);
+  return label ? { name: `${label}.${parent}`, parent } : null;
+}
+
 // ---------- the inscription (§5.0) ----------
 
 /** The one inscription of a transaction that can be a name: whole, in input 0, made of short pushes only. */
@@ -143,15 +154,16 @@ export function readBody(body, type = 'text/plain') {
   const json = readObject(text);
   if (!isObject(json) || !isWord(json.p, 'dns') || ('op' in json && typeof json.op !== 'string')) return null;
   if (isWord(json.op, 'primary') && json.name === '') return { op: 'primary', name: '', records: {} };
-  const name = readName(json.name);
-  if (!name) return null;
+  const sub = readSubname(json.name);
+  const name = sub?.name ?? readName(json.name);
+  if (!name || (sub && isWord(json.op, 'primary', 'reg', 'register'))) return null;
   if (isWord(json.op, 'primary')) return { op: 'primary', name, records: {} };
   const records = readRecords(isObject(json.config) ? { ...json.config, ...json } : json, name);
   if (isWord(json.op, 'reg', 'register')) {
     const work = Object.fromEntries(['bitworkc', 'bitworkr'].filter((k) => typeof json[k] === 'string').map((k) => [k, json[k]]));
     return { op: 'register', name, records, ...(Object.keys(work).length && { work }) };
   }
-  if (isWord(json.op, 'config', 'update', 'upd') || (json.op === undefined && Object.keys(records).length)) return { op: 'config', name, records };
+  if (isWord(json.op, 'config', 'update', 'upd') || (json.op === undefined && Object.keys(records).length)) return { op: 'config', name, ...(sub && { parent: sub.parent }), records };
   return null;
 }
 

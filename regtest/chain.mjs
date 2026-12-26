@@ -89,10 +89,10 @@ export class Chain {
   }
 
   /** The names after every block so far. On Core, both nodes are read, and they must agree. */
-  async index({ recordsFrom = 1 } = {}) {
+  async index({ recordsFrom = 1, subnamesFrom = 1 } = {}) {
     const views = this.core ? await this.core.blocks() : [this.blocks];
     const all = views.map((blocks) => {
-      const index = new Replay({ committedRecordsFrom: recordsFrom, subsidy: this.makes });
+      const index = new Replay({ committedRecordsFrom: recordsFrom, subnamesFrom, subsidy: this.makes });
       blocks.forEach((hexes, i) => index.block(this.base + i + 1, hexes));
       return index;
     });

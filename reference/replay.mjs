@@ -4,9 +4,10 @@
  * One file next to `names.mjs` and `verify.mjs`, public domain (CC0). It keeps everything in memory, so it is for tests and
  * for short stretches of chain, not for running a service. `regtest/` runs it on blocks made by Dogecoin Core.
  *
- *   const index = new Replay();                            // { committedRecordsFrom, subsidy } for a test chain
+ *   const index = new Replay();                            // { committedRecordsFrom, subnamesFrom, subsidy } for a test chain
  *   index.block(height, ['<raw transaction hex>', …]);     // every transaction of the block, in order
  *   index.name('jon.doge')                                 // { owner, records, configured, id, key, status, … } or undefined
+ *   index.subname('pay.jon.doge')                          // { name, parent, records, id }, or undefined
  *   index.primary('D…')                                    // the name this address wears, or undefined
  *   index.log                                              // what became of each dns inscription, in order
  *
@@ -20,6 +21,9 @@ import { addressOf, committedLock, hash160, pushes, readTx, toHex } from './veri
 export const WINDOW = 30;
 /** From this block, records count only from a committed lock (§5.8). */
 export const COMMITTED_RECORDS_FROM = 6_550_000;
+/** From this block, a config can write a subname (§5.9), and a name has at most this many. */
+export const SUBNAMES_FROM = 6_550_000;
+export const MAX_SUBNAMES = 100;
 
 const koinu = (bytes) => new DataView(bytes.buffer, bytes.byteOffset, 8).getBigUint64(0, true);
 const before = (a, b) => a.height - b.height || a.tx - b.tx || a.vout - b.vout;
@@ -46,13 +50,21 @@ function lockOf(tx) {
 
 export class Replay {
   /** `subsidy(height)` is what a block makes, in koinu. The default is right from block 600,000 on. */
-  constructor({ committedRecordsFrom = COMMITTED_RECORDS_FROM, subsidy = () => 10_000n * 100_000_000n } = {}) {
-    Object.assign(this, { from: committedRecordsFrom, subsidy, height: 0, names: new Map(), wears: new Map(), coins: new Map(), commits: new Map(), log: [] });
+  constructor({ committedRecordsFrom = COMMITTED_RECORDS_FROM, subnamesFrom = SUBNAMES_FROM, subsidy = () => 10_000n * 100_000_000n } = {}) {
+    Object.assign(this, { from: committedRecordsFrom, subnamesFrom, subsidy, height: 0, names: new Map(), wears: new Map(), coins: new Map(), commits: new Map(), log: [] });
   }
 
   name(name) {
     const row = this.names.get(name);
     return row && { ...row, status: this.height > row.key.height + WINDOW ? 'final' : 'pending' };
+  }
+
+  subname(name) {
+    const [label, ...parent] = name.split('.');
+    const row = this.names.get(parent.join('.'));
+    // `constructor` is a label like any other, and every object has something by that name.
+    if (!row || !Object.hasOwn(row.subnames, label)) return undefined;
+    return { name, parent: row.name, ...row.subnames[label] };
   }
 
   primary(address) {
@@ -126,7 +138,7 @@ export class Replay {
     const owner = spot?.owner ?? null;
     if (owner === row.owner) return void Object.assign(row, { coin: spot?.coin ?? null });
     if (this.wears.get(row.owner) === name) this.wears.delete(row.owner);
-    Object.assign(row, { owner, coin: spot?.coin ?? null, records: {}, configured: false });
+    Object.assign(row, { owner, coin: spot?.coin ?? null, records: {}, configured: false, subnames: {} });
   }
 
   #inscription(tx, at, height, end) {
@@ -134,6 +146,7 @@ export class Replay {
     const body = file && readBody(file.body, file.type);
     if (!body) return;
     const id = `${tx.id}i0`;
+    if (body.parent && height < this.subnamesFrom) return;
     const say = (outcome) => this.log.push({ height, id, op: body.op, name: body.name, outcome });
     const spot = end ? this.#place(tx, 0n) : null;
     const owner = spot?.owner ?? null;
@@ -154,17 +167,29 @@ export class Replay {
         if (coin) coin.names = coin.names.filter((n) => n.name !== body.name);
         if (this.wears.get(old.owner) === body.name) this.wears.delete(old.owner);
       }
-      this.names.set(body.name, { name: body.name, id, owner, coin: spot?.coin ?? null, key, records: signed ? overlay({}, records) : {}, configured: false });
+      this.names.set(body.name, { name: body.name, id, owner, coin: spot?.coin ?? null, key, records: signed ? overlay({}, records) : {}, configured: false, subnames: {} });
       if (spot) this.coins.get(spot.coin).names.push({ name: body.name, offset: spot.offset });
       return say('registered');
     }
     if (!signed) return say('not-signed');
     if (body.op === 'primary' && !body.name) return void (this.wears.delete(owner), say('cleared'));
-    const row = this.names.get(body.name);
+    const row = this.names.get(body.parent ?? body.name);
     if (!row) return say('no-such-name');
     if (row.owner !== owner) return say('not-holder');
+    if (body.parent) return say(this.#subname(row, body.name.split('.')[0], records, id));
     if (body.op === 'primary') this.wears.set(owner, body.name);
     else Object.assign(row, { records: overlay(row.records, records), configured: true });
     return say('applied');
+  }
+
+  /** It lives in the row of its parent, so whatever empties that row ends it too (§5.9). */
+  #subname(row, label, records, id) {
+    const { [label]: found, ...others } = row.subnames;
+    const old = Object.hasOwn(row.subnames, label) ? found : null;
+    const now = overlay(old?.records ?? {}, records);
+    const gone = !Object.keys(now).length;
+    if (!gone && !old && Object.keys(others).length >= MAX_SUBNAMES) return 'full';
+    row.subnames = gone ? others : { ...others, [label]: { records: now, id } };
+    return 'applied';
   }
 }

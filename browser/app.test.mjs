@@ -60,6 +60,33 @@ function world({ index = {}, tx = {}, content } = {}) {
     return content ? new Response(content, { headers: { 'content-type': 'image/png' } }) : new Response('', { status: 502 });
   };
 }
+/** `pay.jon.doge` as its parent's holder really signed it, on a chain and in an index of one. */
+function withSubname(records, { signer = keyOf(7), committed = true, say = {}, twins = [] } = {}) {
+  const key = keyOf(7);
+  const out = (value) => ({ value, script: key.script });
+  const inscribe = (body, by, options) => {
+    const made = commitTo(body, by, options);
+    const commit = pay([{ txid: '22'.repeat(32), vout: 0, key }], [{ value: 200_000n, script: made.script }]);
+    return [commit, reveal(made, { txid: commit.txid, vout: 0 }, [out(100_000n)])];
+  };
+  const claimed = inscribe('jon.doge', key);
+  const set = inscribe(JSON.stringify({ p: 'dns', op: 'config', name: 'pay.jon.doge', ...records }), signer, { committed });
+  const held = Object.fromEntries([...claimed, ...set].map((t) => [t.txid, t.hex]));
+  const names = {
+    'jon.doge': { name: 'jon.doge', inscription_id: `${claimed[1].txid}i0`, owner: key.address, satpoint: `${claimed[1].txid}:0:0`, records: { address: 'DTheHoldersOther' }, twins },
+    'pay.jon.doge': { name: 'pay.jon.doge', parent: 'jon.doge', subname: true, owner: null, inscription_id: null, config_inscription_id: `${set[1].txid}i0`, config_height: 6_550_001, records, ...say },
+  };
+  return {
+    holder: key.address,
+    ask: async (url) => {
+      const last = decodeURIComponent(url.split('/').pop());
+      const got = url.includes('/name/') ? names[last] : held[last] && { hex: held[last] };
+      return got ? Response.json(got) : new Response('', { status: 404 });
+    },
+  };
+}
+const HIS = keyOf(11).address;
+
 /** A record that a test key really signed, for a name that key holds. */
 function signedLink(url, site) {
   const key = keyOf(7);
@@ -317,6 +344,40 @@ describe('the Doge browser', () => {
     assert.equal((await payer({ error: 'Limits reached.' })({ records: {} })).ok, null);
     assert.equal((await pay({ records: {}, owner: 'D6jAsjkrEUmi6YPZF29D4vHouqNvThX6Dn' })).ok, false);
     assert.equal((await pay({ records: { address: 'D6jAsjkrEUmi6YPZF29D4vHouqNvThX6Dn' } })).ok, null);
+  });
+
+  it('opens a subname, and proves it with the coin of its parent', async () => {
+    const site = 'https://example.com/';
+    const w = withSubname({ url: site, address: HIS });
+    const got = await open('Pay.jon.doge', w.ask);
+    assert.deepEqual([got.kind, got.url, got.record.parent, got.record.owner, got.wrong], ['link', site, 'jon.doge', w.holder, false]);
+    assert.deepEqual(verdicts(got), [true, true, true]);
+    assert.match(got.proofs[0].lines[0].text, /claims jon\.doge is real/);
+    const paid = await provePayTo('pay.jon.doge', got.record, makeReader(SOURCES, w.ask));
+    assert.deepEqual([paid.address, paid.ok], [HIS, null]);
+    // Somebody else's record, the older lock, and an index that changes the address.
+    for (const bad of [{ signer: keyOf(9) }, { committed: false }]) assert.equal((await open('pay.jon.doge', withSubname({ url: site }, bad).ask)).wrong, true);
+    const lie = withSubname({ address: HIS }, { say: { records: { address: w.holder } } });
+    const { record: said } = await open('pay.jon.doge', lie.ask);
+    const caught = await provePayTo('pay.jon.doge', said, makeReader(SOURCES, lie.ask));
+    assert.deepEqual([caught.address, caught.ok], ['', false]);
+  });
+
+  it('never pays a subname through its parent, and never calls one free to claim', async () => {
+    const w = withSubname({ content: 'gm' });
+    const got = await open('pay.jon.doge', w.ask);
+    assert.equal(got.kind, 'profile');
+    const paid = await provePayTo('pay.jon.doge', got.record, makeReader(SOURCES, w.ask));
+    assert.deepEqual([paid.address, paid.ok], ['', false]);
+    for (const [name, parent] of [['shop.jon.doge', 'jon.doge'], ['pay.nobody.doge', 'nobody.doge'], ['a.b.jon.doge', 'jon.doge']]) {
+      const none = await open(name, w.ask);
+      assert.deepEqual([none.kind, none.parent], ['no-subname', parent]);
+    }
+  });
+
+  it('warns of the twin of a parent', async () => {
+    const got = await open('pay.jon.doge', withSubname({ content: 'gm' }, { twins: ['jon\uFE0F.doge', 'else.doge'] }).ask);
+    assert.deepEqual(got.twins, ['jon\uFE0F.doge']);
   });
 
   it('takes news only from the holder it knows, and only when all of it is proved', async () => {

@@ -2,7 +2,7 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { describe, it } from 'node:test';
-import { fileAt, findFile, openName, parseSiteMap } from './resolve.mjs';
+import { fileAt, findFile, openName, parseSiteMap, payTo } from './resolve.mjs';
 
 const vectors = JSON.parse(readFileSync(new URL('../vectors/conformance.json', import.meta.url), 'utf8'));
 
@@ -37,9 +37,11 @@ describe('opens', () => {
   for (const v of vectors.opens) {
     it(v.id, async () => {
       const got = await openName(v.open, '/', { records: async (n) => v.names[n] ?? null, content: async () => null });
-      const { kind, from, value, website = null } = v.expect;
+      const { kind, from, value, parent, pay, website = null } = v.expect;
       assert.equal(got.kind, kind);
-      if (from) assert.equal(got.from, from);
+      if (from) assert.equal(got.from ?? got.name, from);
+      assert.equal(got.parent, parent);
+      if (pay !== undefined && v.names[v.open]) assert.equal(payTo(v.open, v.names[v.open], 'holder'), pay);
       if (value) assert.equal(got.url ?? got.id, value);
       if (kind === 'page') assert.equal(got.website, website);
     });

@@ -120,7 +120,8 @@ const isObject = (v) => Boolean(v) && typeof v === 'object' && !Array.isArray(v)
 async function openName(rawName, path, { records, content }) {
  const name = lower(String(rawName).trim());
  const own = await records(name);
- if (!own) return { kind: 'unregistered', name };
+ const parent = parentOf(name);
+ if (!own) return parent ? { kind: 'no-subname', name, parent } : { kind: 'unregistered', name };
  let from = name;
  let { url, site } = own;
  if (!url && !site) {
@@ -140,9 +141,11 @@ async function openName(rawName, path, { records, content }) {
  if (id) return { kind: 'page', name, from, id, website };
  return { kind: 'not-found', name, from, path, id: await findFile(map, '/404', content), website };
 }
+const parentOf = (name) => (/^[^@].*\..*\./.test(name) ? name.split('.').slice(-2).join('.') : null);
+const payTo = (name, records, holder) => records.address || (parentOf(name) ? null : holder) || null;
 function aliasOf(name, cname) {
  const other = lower(String(cname ?? '').trim());
- return other && other !== name && other.startsWith('@') === name.startsWith('@') ? other : null;
+ return other && other !== name && other.startsWith('@') === name.startsWith('@') && !parentOf(other) ? other : null;
 }
 function parseSiteMap(text) {
  for (const json of [text, text.replace(TRAILING, (m) => (m === ',' ? '' : m))]) {
@@ -734,7 +737,19 @@ function makeReader(sources, get, shelf = null) {
   }
   throw new Error('None of the indexes could say what this name was before.');
  });
- const answers = (name) => once(`name ${name}`, async () => {
+ const answers = async (name) => {
+  const said = await told(name);
+  const parent = parentOf(name);
+  if (!parent) return said;
+  const above = await told(parent);
+  return said.map((s) => {
+   const up = above.find((a) => a.from === s.from)?.record;
+   if (!s.record || !up) return { ...s, record: null };
+   const { claim, owner, satpoint, pending } = up;
+   return { ...s, record: { ...s.record, name, parent, claim, owner, satpoint, pending } };
+  });
+ };
+ const told = (name) => once(`name ${name}`, async () => {
   const all = await Promise.all(sources[isHandle(name) ? 'handle' : 'index'].map(async (url) => {
    try {
     const res = await ask(url.replace('{name}', encodeURIComponent(name)), NOW);
@@ -846,11 +861,12 @@ async function olderSites(name, reader) {
 async function proveName(name, record, reader) {
  const lines = [];
  const { claim, owner, satpoint, config, records } = record;
+ const held = record.parent ?? name;
  if (!INSCRIPTION_ID.test(claim) || !owner) return [{ ok: false, text: 'The index did not say which inscription is the name.' }];
  try {
   const file = await reader.file(claim);
-  const ok = claims(words(file.bytes), name);
-  lines.push({ ok: ok && file.checked === 'all' ? true : ok ? null : false, text: !ok ? `That inscription does not claim ${name}.` : file.checked === 'all' ? `The inscription that claims ${name} is real.` : `The claim of ${name} could not be checked against the chain.` });
+  const ok = claims(words(file.bytes), held);
+  lines.push({ ok: ok && file.checked === 'all' ? true : ok ? null : false, text: !ok ? `That inscription does not claim ${held}.` : file.checked === 'all' ? `The inscription that claims ${held} is real.` : `The claim of ${held} could not be checked against the chain.` });
  } catch (e) {
   lines.push({ ok: null, text: `The claim could not be checked. ${e.message}` });
  }
@@ -879,7 +895,7 @@ async function proveName(name, record, reader) {
   }
   if (records.site ? site !== records.site.toLowerCase() : url !== records.url) lines.push({ ok: null, text: 'The holder signed the newest record, but an older one set the site.' });
   else if (signed.bound) lines.push({ ok: true, text: 'The holder’s key signed the record that sets this site, every byte of it.' });
-  else if (record.configHeight >= LOCK_FROM) lines.push({ ok: false, text: 'The record that sets this site has the older lock. From block 6,550,000 such a record does not count.' });
+  else if (record.parent || record.configHeight >= LOCK_FROM) lines.push({ ok: false, text: 'The record that sets this site has the older lock. From block 6,550,000 such a record does not count.' });
   else lines.push({ ok: true, text: 'The holder’s key signed the record that sets this site. It uses the older lock, which counts only before block 6,550,000, so its wording rests on that transaction being in an earlier block.' });
   if (records.site && records.url && url === records.url) lines.push({ ok: true, link: true, text: 'The same record sets the link to its ordinary website.' });
  } catch (e) {
@@ -889,6 +905,7 @@ async function proveName(name, record, reader) {
 }
 async function provePayTo(name, record, reader) {
  const { owner, satpoint, config, records } = record;
+ if (!payTo(name, records, owner)) return { address: '', ok: false, text: `${name} has no address of its own, so there is nothing to pay. Ask whoever holds ${record.parent}. Do not guess.` };
  const [txid, vout] = String(satpoint).split(':');
  const gone = await soon(reader.spent(txid, Number(vout)), 8_000);
  if (gone) return { address: '', ok: false, text: 'The coin that carries this name has moved, so somebody else may hold it now. Do not pay yet. Reload in a few minutes.' };
@@ -896,20 +913,22 @@ async function provePayTo(name, record, reader) {
   : { address, ok: null, text: `${said} But nobody else could be asked whether the name was sold since. Check with the person you are paying.` });
  let text = 'This is what the index says. It could not be proved here, so check it with the person you are paying.';
  try {
-  if (!records.address || records.address === owner) {
+  if (!record.parent && (!records.address || records.address === owner)) {
    if (paysAddress(await reader.tx(txid), Number(vout), owner)) return sure(owner, 'This is the address that holds the name.');
    return { address: '', ok: false, text: 'The index names the wrong holder. Do not pay.' };
   }
   const reveal = await reader.tx(config.slice(0, 64));
   const signed = checkRecordWriter(reveal, await reader.tx(reveal.inputs[0].txid), owner);
   const body = recordBody(words(readInscription(reveal)?.body ?? new Uint8Array()), name);
-  if (signed.bound && body && recordText(body, 'address', 'rev')?.trim() === records.address) {
+  const written = body && recordText(body, 'address', 'rev')?.trim();
+  if (signed.bound && written === records.address) {
    return sure(records.address, 'The holder’s key signed this address, every byte of it.');
   }
-  if (signed.signed) text = 'The holder signed this record with the older lock, which does not protect every letter of it. Check the address with the person you are paying. The holder can fix this by saving the address again.';
+  if (signed.bound && (written === '' || isDogecoinAddress(written ?? ''))) return { address: '', ok: false, text: 'The index gives another address than the one the holder signed. Do not pay.' };
+  if (signed.signed && !signed.bound) text = 'The holder signed this record with the older lock, which does not protect every letter of it. Check the address with the person you are paying. The holder can fix this by saving the address again.';
  } catch {
  }
- return { address: records.address || owner, ok: null, text };
+ return { address: payTo(name, records, owner), ok: null, text };
 }
 function parseAddress(typed) {
  const plain = (path) => {
@@ -1296,7 +1315,7 @@ async function packPage(html, at, { fileAt, reader, contentHost, used, parse, sa
 }
 async function twinsOf(name, said, reader) {
  const look = lookKey(name);
- const found = new Set(said.flatMap((s) => s.record?.twins ?? []).filter((t) => typeof t === 'string' && lookKey(t) === look));
+ const found = new Set(said.flatMap((s) => s.twins ?? []).filter((t) => typeof t === 'string' && lookKey(t) === look));
  if (look !== name && !found.has(look)) {
   const plain = await reader.answers(look).catch(() => []);
   if (plain.some((s) => s.record)) found.add(look);
@@ -1339,7 +1358,8 @@ async function openAddress(address, reader, choose = 0) {
   if (record) proofs.push({ name, lines: await proveName(name, record, reader) });
  }
  const site = known.get(shown.from)?.record?.records.site;
- const twins = await twinsOf(address.name, said, reader);
+ const above = said[pick].record?.parent;
+ const twins = await twinsOf(above ?? address.name, above ? await reader.answers(above) : said, reader);
  return { ...shown, record: said[pick].record, said, proofs, site, twins, maps, wrong: proofs.some((p) => p.lines.some((l) => l.ok === false)) };
 }
 async function siteFiles(site, reader, seen = () => {}) {
@@ -2051,7 +2071,7 @@ async function visit(tab, { to }, now, choose) {
  tab.result = result;
  if (result.kind === 'disagree') return askWhich(tab, result);
  if (result.twins.length) {
-  tab.note = { bad: true, text: `Careful: ${result.twins.length === 1 ? 'another name looks' : `${result.twins.length} other names look`} exactly like ${result.name} and may belong to somebody else. Copy the name from a place you trust.` };
+  tab.note = { bad: true, text: `Careful: ${result.twins.length === 1 ? 'another name looks' : `${result.twins.length} other names look`} exactly like ${result.record?.parent ?? result.name} and may belong to somebody else. Copy the name from a place you trust.` };
  }
  if (result.wrong) {
   report(tab);
@@ -2071,6 +2091,10 @@ async function draw(tab, address, now) {
   report(tab);
   const website = !isHandle(result.name) && /\.(com|org|net|io|co|gov|edu|xyz|info|app|dev|lol|uk|de|fr)$/i.test(result.name);
   return message(tab, `Nobody holds ${result.name}`, `It is free, as far as ${[...new Set(result.said.map((s) => s.from))].join(' and ')} can tell. Whoever inscribes the name first, as plain text and nothing else, holds it.`, website && el('p', 'Looking for the ordinary website? ', outside(`https://${result.name}${address.path}`)));
+ }
+ if (result.kind === 'no-subname') {
+  report(tab);
+  return message(tab, `${result.parent} has no ${result.name}`, `Only whoever holds ${result.parent} can make it, and they did not. It is not free to claim.`, button('.btn.main', () => go(tab, { to: result.parent }), `Open ${result.parent}`));
  }
  if (result.kind === 'link') {
   report(tab);
@@ -2161,9 +2185,11 @@ async function profile(tab) {
   }
  }
  box.append(el('h1', result.name), el('p', r.content || 'This name has no site yet.'));
- const facts = { Holder: result.record.owner, Lightning: r.lightning, Nostr: r.nostr, ...(r.txt && typeof r.txt === 'object' ? r.txt : {}) };
+ const { parent } = result.record;
+ if (parent) box.append(el('p.soft', `This is a part of ${parent}. Whoever holds ${parent} wrote it, and can change or remove it.`));
+ const facts = { [parent ? `Holder of ${parent}` : 'Holder']: result.record.owner, Lightning: r.lightning, Nostr: r.nostr, ...(r.txt && typeof r.txt === 'object' ? r.txt : {}) };
  for (const [k, v] of Object.entries(facts)) if (typeof v === 'string' && v) box.append(el('div.fact', el('span', k), el('code', v)));
- box.append(el('p'), button('.btn.main', () => openSheet('pay'), `Send DOGE to ${result.name}`));
+ if (!parent || r.address) box.append(el('p'), button('.btn.main', () => openSheet('pay'), `Send DOGE to ${result.name}`));
  return box;
 }
 function remember(tab, to) {
@@ -2173,7 +2199,7 @@ function remember(tab, to) {
   Object.assign(known, { title: tab.title, icon: face });
   store.set('favorites', favorites);
  }
- if (tab.quiet || !settings.history || !tab.result || ['unregistered', 'disagree'].includes(tab.result.kind)) return;
+ if (tab.quiet || !settings.history || !tab.result || ['unregistered', 'no-subname', 'disagree'].includes(tab.result.kind)) return;
  visited = [{ to, title: tab.title, at: Date.now() }, ...visited.filter((v) => v.to !== to)].slice(0, 400);
  store.set('history', visited);
 }
@@ -2488,6 +2514,7 @@ const item = (sign, text, run, key) => button('.item', () => {
  run();
 }, icon(sign), text, key && el('kbd', key));
 const shareLink = () => `${/^https?:$/.test(location.protocol) ? location.href.split('#')[0] : PUBLIC}#${hashOf(active)}`;
+const canPay = (r) => Boolean(r?.owner && (!r.parent || r.records.address));
 const SHEETS = {
  web() {
   const { website, from, proofs } = active.result;
@@ -2509,11 +2536,12 @@ const SHEETS = {
    el('h2', { good: 'Checked against the chain', part: 'Partly checked', wrong: 'Stopped: this does not add up', none: 'Nothing to check here' }[active.state]),
    active.via && el('p', `The site belongs to ${active.via}.`),
    list,
-   r && el('div.fact', el('span', 'Holder'), el('code', r.owner ?? 'nobody')),
+   r?.parent && el('p', `${name} is a part of ${r.parent}. Whoever holds ${r.parent} can change or remove it.`),
+   r && el('div.fact', el('span', r.parent ? `Holder of ${r.parent}` : 'Holder'), el('code', r.owner ?? 'nobody')),
    r && el('div.fact', el('span', 'Claimed in'), el('code', r.claim)),
    active.used?.size > 0 && el('div.fact', el('span', 'Files'), el('span', `${active.used.size}, ${[...active.used.values()].reduce((n, f) => n + f.bytes.length, 0).toLocaleString()} bytes`)),
    active.frame && el('p.soft', 'A site runs in a box of its own. It can’t see your other tabs, your files or a wallet. What you type into it can still leave through a link you click, so never type wallet words, keys or passwords into one.'),
-   r?.owner && button('.btn', () => openSheet('pay'), `Send DOGE to ${name}`),
+   canPay(r) && button('.btn', () => openSheet('pay'), `Send DOGE to ${name}`),
   ];
  },
  menu() {
@@ -2546,10 +2574,10 @@ const SHEETS = {
    item('full', 'Full screen', fullScreen),
    active.pages?.length > 1 && item('pages', `Pages of this site (${active.pages.length})`, () => openSheet('pages')),
    active.result?.website && item('out', 'Its ordinary website', () => openSheet('web')),
-   active.result?.record && item('clock', 'Earlier versions', () => openSheet('past')),
+   active.result?.record && !active.result.record.parent && item('clock', 'Earlier versions', () => openSheet('past')),
    ...(kindNow() ? addons.filter((a) => fits(a, kindNow().type)).map((a) => item('box', `Open with ${a.title}`, () => go(active, { to: openWith(a, kindNow().id) }))) : []),
    here.to && item('share', 'Share', () => openSheet('share')),
-   active.result?.record?.owner && item('coin', `Send DOGE to ${active.here.name}`, () => openSheet('pay')),
+   canPay(active.result?.record) && item('coin', `Send DOGE to ${active.here.name}`, () => openSheet('pay')),
    globalThis.speechSynthesis && (active.frame && active.page || active.box.querySelector('pre')) && (speechSynthesis.speaking ? item('voice', 'Stop reading', () => speechSynthesis.cancel()) : item('voice', 'Read it to me', readAloud)),
    active.log?.length > 0 && item('warn', `Problems on this page (${active.log.length})`, () => openSheet('log')),
    site && el('hr'),

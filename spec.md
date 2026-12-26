@@ -1,9 +1,9 @@
 # DNS — Dogecoin Names System
 
-**Version:** v1.10 — a name opens its on-chain site first and its ordinary website second (§7.3); from block 6,550,000 records need the lock that fixes them (§5.8)  
+**Version:** v1.11 — from block 6,550,000 a name can have subnames such as `pay.jon.doge` (§5.9), and records need the lock that fixes them (§5.8)  
 **Ordering:** commit-first (§5.7) — one rule, no activation height  
 **Status:** Live — names on chain since February 2023; registration carrier is normative  
-**Last Updated:** 2026-12-25  
+**Last Updated:** 2026-12-26  
 **Chain:** Dogecoin  
 **Protocol Marker:** `p: "dns"` (JSON) or plain `label.namespace`  
 **Hero namespace:** `.doge`  
@@ -55,6 +55,7 @@ Bitcoin sats names put the name in an `ord` **witness** inscription. Dogecoin na
 - **Name:** lowercase `label.namespace` (example `jon.doge`).
 - **Label:** the left part (`jon`).
 - **Namespace:** the right part (`doge`). Hero product is `.doge`.
+- **Subname:** `pay.jon.doge`, a part of `jon.doge` with records of its own (§5.9). Its **parent** is `jon.doge`. It is not a name: nobody can hold or sell it on its own.
 - **Register inscription:** the FCFS inscription that created the name. Its UTXO **is** the name.
 - **Owner:** P2PKH/P2SH address currently holding the register inscription UTXO.
 - **Config:** a later inscription from the current holder. It updates records. It is not the name.
@@ -196,7 +197,7 @@ Required: `p` = `"dns"`, `op` = `"register"` or `"reg"`, `name` a valid name. Al
 - **`p`, `op`, `name`, `bitworkc` and `bitworkr`** are read at the top level only. `name` is read as it is written: a space in front of it makes it not a name.
 
 - **The same key twice.** The last one counts, at every level: `p`, `op`, `name`, a record, a path in `map`. Indexers MUST NOT refuse a body for it. `{"p":"dns","p":"at",…}` is not a DNS body.
-- **A record under two of its names.** Look at the name in the §7 table first, then its aliases in this order: `address`, `rev` · `url`, `website` · `site`, `relay`, `insc`, `html` · `lightning`, `lud16` · `subdomains`, `merkle`. The first one whose value is a string is the one that counts. When its value is not valid, the record is ignored. The next name is not tried.
+- **A record under two of its names.** Look at the name in the §7 table first, then its aliases in this order: `address`, `rev` · `url`, `website` · `site`, `relay`, `insc`, `html` · `lightning`, `lud16`. The first one whose value is a string is the one that counts. When its value is not valid, the record is ignored. The next name is not tried.
 - **The `config` object of §5.3** is merged first, key by key, with the top level winning. Aliases are read after that.
 - **Text.** The body is valid UTF-8. JSON with half of a surrogate pair in a `\u` escape (`"\ud83d"` alone) is not JSON here, so the body is ignored.
 
@@ -351,6 +352,39 @@ An indexer that has only the inscription body, and not its transaction, MUST NOT
 
 **Wallets** MUST lock record inscriptions with the holder’s key, not a one-time key, use the committed redeem, and reveal within 30 blocks of the commit. When a body is too big for it, the wallet MUST refuse it and not fall back to the older lock.
 
+### 5.9 Subnames (normative, from block 6,550,000)
+
+The holder of `jon.doge` can give parts of it records of their own. Each part is one ordinary config that names it:
+
+```json
+{
+  "p": "dns",
+  "op": "config",
+  "name": "pay.jon.doge",
+  "address": "D..."
+}
+```
+
+`pay.jon.doge` is a **subname** and `jon.doge` is its **parent**.
+
+1. **Form.** Exactly three parts with a `.` between them. Each part follows §6 on its own, and the last two together are a valid name. `a.b.jon.doge` is nothing.
+2. **Who writes.** The parent is registered, and its holder made the config: §5.3 and §5.8 apply with the parent in place of the name. Nobody else can create, change or remove a subname.
+3. **Only a config.** A subname in a register, in a primary or as plain text is nothing. It cannot be claimed, held, listed or sold.
+4. **It exists while it has a record.** Records are the ones in §7, and a later config changes only the keys it has. Clear the last one and the subname is gone. It takes nothing from its parent: a record it does not have is empty.
+5. **It goes when the parent’s records go.** A new owner (§5.3), or another claim that takes the parent while it is pending (§5.7), ends every subname. A move that pays the same address keeps them. Nothing brings the old ones back; the new holder writes their own.
+6. **At most 100 at a time.** A config that would make one more is ignored, until another is removed.
+7. **From block 6,550,000.** Before it, a config that names a subname is ignored, and it does not start to count later.
+
+A config for a subname does not change its parent, and does not make the parent count as configured.
+
+**Paying one.** A subname pays its own `address` and nothing else. When it has none, a wallet MUST refuse. It MUST NOT pay the parent’s `address`, the parent’s holder, or an alias. Somebody who types `pay.jon.doge` means that one, and a guess can send money to the wrong person.
+
+**Showing one.** An app that shows a subname MUST show its parent, and MUST NOT show it as something its user owns. The parent’s holder can change or remove `alice.club.doge` at any time, and it ends when `club.doge` is sold. An app that lets a holder give one to somebody else MUST say so to both.
+
+**What a subname opens** is §7.3, from its own records. A `cname` can name the parent or any other name, and never a subname.
+
+**Why this way.** It is one more use of a config, so there is no new operation, no new signature and nothing extra to trust. One inscription for each subname means that changing one does not rewrite the others, and that a list never outgrows its transaction. A sale resets them for the reason it resets `address`: `pay.jon.doge` must not go on paying the seller. The limit keeps one name from making every index do endless work.
+
 ---
 
 ## 6. Name rules
@@ -359,7 +393,7 @@ Indexers MUST:
 
 1. Lowercase the name (ASCII).
 2. Split on the first `.` into exactly two parts: `label` and `namespace`.
-3. Reject (ignore) anything else — no `a.b.doge`, no leading/trailing dots.
+3. Reject (ignore) anything else — no `a.b.doge`, no leading/trailing dots. `a.b.doge` is never a name; in a config it can be a subname (§5.9).
 
 **Label** and **namespace** follow Bitcoin SNS spirit with DNS-like ASCII hygiene:
 
@@ -425,7 +459,6 @@ Values are text unless the table says otherwise. White space is taken off both e
 | `lightning` | Lightning address | `user@host`: the user is 1 to 64 of `a-z0-9._+-`, the host at most 128 with a dot in it. Or `lnurl1…` whose bech32 checksum matches, up to 1024 characters. Stored in lowercase. Alias `lud16` |
 | `addresses` | Extra pay-tos | Array. The first 8 different valid addresses count, each checked like `address`. `address` stays the primary. When none is valid the record is ignored. `[]` clears |
 | `txt` | Free-form notes | Object of at most 8 keys. With more than 8 the whole record is ignored, because which 8 come first depends on the reader. Key is `[a-z0-9-]{1,32}`, exactly. Value max 280 characters. Later configs overlay per key. `null` clears the map |
-| `subdomains` | **Reserved, not ready.** Off-chain child commitment | 64 hex characters (32-byte Merkle root). Alias `merkle`. Not a registration, and nothing may be resolved from it yet |
 | `tlsa` | **Reserved.** Optional DANE certificate pins | Array of up to 4 strings `"<usage> <selector> <matching> <hex>"`: usage `2` or `3`, selector `0` or `1`, matching `1` (64 hex) or `2` (128 hex), lowercase. `[]` clears |
 
 Every record is the current holder’s. All of them reset to empty when the name changes owner (§5.3). After a sale, a wallet that resolves `jon.doge` pays the owner address until the buyer writes a config. It never pays the seller’s old `address`.
@@ -499,11 +532,7 @@ support it ignores it (dogex does not store it yet). It is a record like the oth
 invalid value is ignored like any other invalid record field. Example:
 `"tlsa":["3 1 1 0c72ac70b745ac19998811b131d662c9ac69dbdbe7cb23e5b514b56664c5d3d6"]`.
 
-**`subdomains` is reserved, not a feature yet.** The idea is one Merkle root of child labels, so `pay` under `jon.doge` could be shown as `pay.jon.doge` with a proof and no second name on L1. This document does not say yet how the tree is built or what a proof looks like, so two clients could read one root in two ways. Until it does:
-
-- Indexers store the root and return it. They do not walk children.
-- Clients MUST NOT resolve, open or pay a child name such as `pay.jon.doge`, and MUST NOT say that a name has subnames because it has a root.
-- Tools SHOULD NOT offer it to holders.
+`subdomains` and its alias `merkle`, which v1.8 to v1.10 reserved, are no longer records. They are unknown keys, and indexers ignore them. Subnames are §5.9.
 
 ### 7.2 Building on DNS from another tool
 
@@ -564,6 +593,8 @@ Every browser, gateway and wallet that opens a name does this, in order, so the 
 - **No other records.** Bio, avatar, links and the rest stay the name’s own.
 - A `cname` that names itself, a name nobody holds, or a name with neither `url` nor `site` is the same as no alias.
 
+**A subname** (§5.9) opens by the same steps, from its own records. `www.jon.doge` can have `"cname":"jon.doge"`. When nobody wrote the subname, say that `jon.doge` has no such subname. A client MUST NOT open the parent in its place, and MUST NOT offer it as a free name to claim.
+
 **What a client must do.**
 
 - Show the name on screen in a place the page cannot draw over. When the site came from an alias, show both names: its content is the other holder’s.
@@ -584,6 +615,7 @@ For each name:
 - `sequence_number`, `inscription_number`, `height`, `timestamp` of the register
 - `records` from the winning register, then any later config from the current holder; empty again after every change of owner (§5.3)
 - `owner` from the register inscription’s current `owner_hash160` / satpoint
+- `subnames`: up to 100, each with records of its own; empty again whenever `records` is (§5.9)
 - `primary` for an address: the latest valid §5.6 inscription, cleared when that address no longer holds the name
 - `twins`: the other registered names with its look key (§6.1). Worked out from the names alone, so it can be built at any time without a replay
 - `supply` for that namespace and label length: how many names of each charset are taken, plus the finite ASCII pool (`26^n` letters, `10^n` digits, `36^n` letters-and-digits) for lengths 1–6. Emoji and 7+ have no cap. This is remaining supply, not a price rank.
@@ -617,7 +649,9 @@ Chain truth:
 
 `/api/doginals/dns/name/:name`, `/namespace/:ns`, `/stats` remain; they MUST return the same record object plus owner/records (additive).
 
-`resolve` is an alias of `name` with `ok` / `available` for product clients. An available name still includes `supply` for that length so a mint screen can show how many are left before the claim. Both carry `twins`, an array of names that look exactly the same (§6.1), empty when there are none.
+`name/:name` answers a subname too (§5.9): `{ name, parent, subname: true, records, payAddress, parentOwner, config_inscription_id, … }`. `payAddress` is its own `address` or `null`, and `owner` is always `null`, so an app that would pay the holder finds nobody to pay. A subname without records is a 404. For a name, `subnames` lists the labels it has.
+
+`resolve` is an alias of `name` with `ok` / `available` for product clients. `available` is never `true` for a subname. An available name still includes `supply` for that length so a mint screen can show how many are left before the claim. Both carry `twins`, an array of names that look exactly the same (§6.1), empty when there are none.
 
 ---
 
@@ -653,6 +687,7 @@ Wallet: Wow Local Browser Wallet. Sign with `signInscriptionTxs` (P2SH commit �
 - A sale resets the records (§5.3). A seller cannot leave an `address` record behind to catch the buyer’s payments.
 - Two names can look exactly the same on screen (§6.1). Whoever holds the second one can wait for payments meant for the first. Clients warn; the address on the approval screen is what is really paid.
 - A pay-to with one wrong letter would lose every payment sent to it. The checksum catches it (§7).
+- A subname looks like somebody’s own name and is not. The parent’s holder can change where `alice.club.doge` pays at any time, and a sale of the parent ends it. Apps say so, and refuse to pay one with no `address` (§5.9).
 - `url` / `site` can phish. The gateway MUST show where a `url` goes and let the visitor continue (§7.3). It MUST NOT redirect on its own, and MUST sandbox on-chain HTML (`iframe` sandbox).
 - Live probes MUST block loopback, RFC1918, link-local, and metadata IPs (SSRF).
 - A site map runs inscribed HTML. Every file of it MUST get the same sandbox as a single-page `site`.
@@ -714,11 +749,13 @@ Works on unminted names. Not an on-chain field. See [`rarity.md`](rarity.md)
 - Wildcard ICANN-style `*.doge.dogecoin.dog` host
 - Desktop TLS helper (PepeNet-desktop analogue)
 - ÐMP name market UI (the inscription is already listable)
-- Subnames as child inscriptions (`pay.jon.doge` on L1). The `subdomains` Merkle root is the other path, and it is reserved until this document defines the tree and the proof (§7)
+- Subnames that somebody else can hold or sell. The ones of §5.9 always belong to the parent’s holder
 - Escrow / atomic accept-offer settlement
 - Empirical `#rank / supply` sort among taken names (dogex publishes remaining ASCII supply per namespace and length; it does not order one name ahead of another)
 
 ## 16. Changelog
+
+- **v1.11 (2026-12-26).** §5.9: subnames. From block **6,550,000** the holder of `jon.doge` can give `pay.jon.doge` its own records, with the config they already use. The same rules decide who may write and when it resets, and no name, owner or record of a name changes. An indexer that does not follow it still agrees on every name. The reserved `subdomains` key is gone. New vectors: bodies that name a subname, and chain scenarios.
 
 - **v1.10 (2026-12-25).** §7.3: a name with both opens its on-chain `site` first, and the client offers its `url` beside it. Before, `url` opened first. The same order holds for an alias. A client opens a `url` apart from inscribed pages, never in their sandbox. Nothing changes for indexers: the same bodies are valid, and names, owners and stored records are the same. Names with only one of the two open as before.
 

@@ -1,6 +1,6 @@
 {
   "protocol": "dns",
-  "version": "1.9",
+  "version": "1.11",
   "vectors": [
     {
       "id": "plain-jon",
@@ -1014,6 +1014,152 @@
       "carrier": "inscription-body",
       "body": "jon\u3164.doge",
       "reason": "\u00a76. It draws nothing."
+    },
+    {
+      "id": "subname-config",
+      "ok": true,
+      "op": "config",
+      "body": "{\"p\":\"dns\",\"op\":\"config\",\"name\":\"pay.jon.doge\",\"address\":\"D6jAsjkrEUmi6YPZF29D4vHouqNvThX6Dn\"}",
+      "name": "pay.jon.doge",
+      "parent": "jon.doge",
+      "sets": {
+        "address": "D6jAsjkrEUmi6YPZF29D4vHouqNvThX6Dn"
+      },
+      "reason": "A subname is one config of its own (§5.9). It counts from block 6,550,000, when the holder of the parent signed it."
+    },
+    {
+      "id": "subname-case-folds",
+      "ok": true,
+      "op": "config",
+      "body": "{\"p\":\"dns\",\"op\":\"upd\",\"name\":\"Pay.Jon.DOGE\",\"content\":\"gm\"}",
+      "name": "pay.jon.doge",
+      "parent": "jon.doge",
+      "sets": {
+        "content": "gm"
+      }
+    },
+    {
+      "id": "subname-without-op",
+      "ok": true,
+      "op": "config",
+      "body": "{\"p\":\"dns\",\"name\":\"pay.jon.doge\",\"content\":\"gm\"}",
+      "name": "pay.jon.doge",
+      "parent": "jon.doge",
+      "sets": {
+        "content": "gm"
+      },
+      "reason": "As in §5.3: no op, and a record, is a config."
+    },
+    {
+      "id": "subname-emoji",
+      "ok": true,
+      "op": "config",
+      "body": "{\"p\":\"dns\",\"op\":\"config\",\"name\":\"⭐.jon.doge\",\"content\":\"gm\"}",
+      "name": "⭐.jon.doge",
+      "parent": "jon.doge",
+      "sets": {
+        "content": "gm"
+      }
+    },
+    {
+      "id": "subname-label-of-an-object",
+      "ok": true,
+      "op": "config",
+      "body": "{\"p\":\"dns\",\"op\":\"config\",\"name\":\"constructor.jon.doge\",\"content\":\"gm\"}",
+      "name": "constructor.jon.doge",
+      "parent": "jon.doge",
+      "sets": {
+        "content": "gm"
+      },
+      "reason": "A label like any other. Readers that keep labels as object keys get this wrong easily."
+    },
+    {
+      "id": "subname-alias-to-its-parent",
+      "ok": true,
+      "op": "config",
+      "body": "{\"p\":\"dns\",\"op\":\"config\",\"name\":\"www.jon.doge\",\"cname\":\"jon.doge\"}",
+      "name": "www.jon.doge",
+      "parent": "jon.doge",
+      "sets": {
+        "cname": "jon.doge"
+      }
+    },
+    {
+      "id": "subname-alias-to-a-subname",
+      "ok": true,
+      "op": "config",
+      "body": "{\"p\":\"dns\",\"op\":\"config\",\"name\":\"www.jon.doge\",\"cname\":\"blog.jon.doge\",\"content\":\"gm\"}",
+      "name": "www.jon.doge",
+      "parent": "jon.doge",
+      "sets": {
+        "content": "gm"
+      },
+      "reason": "cname names a name, never a subname."
+    },
+    {
+      "id": "subname-cleared",
+      "ok": true,
+      "op": "config",
+      "body": "{\"p\":\"dns\",\"op\":\"config\",\"name\":\"pay.jon.doge\",\"address\":\"\"}",
+      "name": "pay.jon.doge",
+      "parent": "jon.doge",
+      "sets": {
+        "address": ""
+      }
+    },
+    {
+      "id": "subname-register",
+      "ok": false,
+      "body": "{\"p\":\"dns\",\"op\":\"reg\",\"name\":\"pay.jon.doge\",\"address\":\"D6jAsjkrEUmi6YPZF29D4vHouqNvThX6Dn\"}",
+      "reason": "A subname is never claimed (§5.9)."
+    },
+    {
+      "id": "subname-primary",
+      "ok": false,
+      "body": "{\"p\":\"dns\",\"op\":\"primary\",\"name\":\"pay.jon.doge\"}",
+      "reason": "Nobody wears a subname (§5.9)."
+    },
+    {
+      "id": "subname-plain-text",
+      "ok": false,
+      "body": "pay.jon.doge",
+      "reason": "Not a name (§6), and plain text only claims names."
+    },
+    {
+      "id": "subname-of-a-subname",
+      "ok": false,
+      "body": "{\"p\":\"dns\",\"op\":\"config\",\"name\":\"a.pay.jon.doge\",\"content\":\"gm\"}",
+      "reason": "One level only (§5.9)."
+    },
+    {
+      "id": "subname-empty-label",
+      "ok": false,
+      "body": "{\"p\":\"dns\",\"op\":\"config\",\"name\":\".jon.doge\",\"content\":\"gm\"}",
+      "reason": "Each part follows §6."
+    },
+    {
+      "id": "subname-hyphen-first",
+      "ok": false,
+      "body": "{\"p\":\"dns\",\"op\":\"config\",\"name\":\"-a.jon.doge\",\"content\":\"gm\"}",
+      "reason": "Each part follows §6."
+    },
+    {
+      "id": "subname-under-bitmap",
+      "ok": false,
+      "body": "{\"p\":\"dns\",\"op\":\"config\",\"name\":\"pay.123.bitmap\",\"content\":\"gm\"}",
+      "reason": "The parent has to be a valid name."
+    },
+    {
+      "id": "subname-space-in-front",
+      "ok": false,
+      "body": "{\"p\":\"dns\",\"op\":\"config\",\"name\":\" pay.jon.doge\",\"content\":\"gm\"}",
+      "reason": "A name is read as it is written (§5.2)."
+    },
+    {
+      "id": "subdomains-is-no-record",
+      "ok": false,
+      "body": "{\"p\":\"dns\",\"name\":\"jon.doge\",\"subdomains\":\"cdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcd\"}",
+      "reason": "No op and no record: nothing (§5.3). The key was reserved until v1.10 and is unknown now."
     }
   ],
   "look_keys_notes": "The look key of a name (spec 6.1): remove U+FE0E and U+FE0F, then NFC, then ASCII lowercase. Names with the same look key are twins. It never decides who owns a name.",
@@ -1796,7 +1942,7 @@
       "expect": null
     }
   ],
-  "opens_notes": "What a name opens at the path / (spec §7.3). 'names' is every registered name with its records. kind: link = show the url and let the visitor continue, page = the site inscription, profile = the name's own records, unregistered. 'from' is the name the site belongs to. 'pay' is where a payment to the opened name goes: an address, or 'holder' for the address holding that name.",
+  "opens_notes": "What a name opens at the path / (spec §7.3). 'names' is every registered name with its records. kind: link = show the url and let the visitor continue, page = the site inscription, profile = the name's own records, unregistered. 'from' is the name the site belongs to. 'pay' is where a payment to the opened name goes: an address, or 'holder' for the address holding that name. no-subname = nobody wrote it (§5.9). pay null = refuse to pay.",
   "opens": [
     {
       "id": "own-site-before-own-url",
@@ -2063,6 +2209,106 @@
       "open": "jon.doge",
       "expect": {
         "kind": "unregistered"
+      }
+    },
+    {
+      "id": "subname-opens-its-own-site",
+      "names": {
+        "jon.doge": {
+          "site": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaai0"
+        },
+        "blog.jon.doge": {
+          "site": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbi0"
+        }
+      },
+      "open": "blog.jon.doge",
+      "expect": {
+        "kind": "page",
+        "from": "blog.jon.doge",
+        "value": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbi0",
+        "pay": null
+      }
+    },
+    {
+      "id": "subname-pays-its-own-address",
+      "names": {
+        "jon.doge": {},
+        "pay.jon.doge": {
+          "address": "D6jAsjkrEUmi6YPZF29D4vHouqNvThX6Dn"
+        }
+      },
+      "open": "pay.jon.doge",
+      "expect": {
+        "kind": "profile",
+        "from": "pay.jon.doge",
+        "pay": "D6jAsjkrEUmi6YPZF29D4vHouqNvThX6Dn"
+      }
+    },
+    {
+      "id": "subname-without-address-pays-nobody",
+      "names": {
+        "jon.doge": {
+          "address": "D6jAsjkrEUmi6YPZF29D4vHouqNvThX6Dn"
+        },
+        "blog.jon.doge": {
+          "content": "gm"
+        }
+      },
+      "open": "blog.jon.doge",
+      "expect": {
+        "kind": "profile",
+        "from": "blog.jon.doge",
+        "pay": null
+      }
+    },
+    {
+      "id": "subname-alias-to-its-parent",
+      "names": {
+        "jon.doge": {
+          "site": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaai0",
+          "address": "D6jAsjkrEUmi6YPZF29D4vHouqNvThX6Dn"
+        },
+        "www.jon.doge": {
+          "cname": "jon.doge"
+        }
+      },
+      "open": "www.jon.doge",
+      "expect": {
+        "kind": "page",
+        "from": "jon.doge",
+        "value": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaai0",
+        "pay": null
+      }
+    },
+    {
+      "id": "subname-nobody-wrote",
+      "names": {
+        "jon.doge": {
+          "site": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaai0"
+        }
+      },
+      "open": "shop.jon.doge",
+      "expect": {
+        "kind": "no-subname",
+        "parent": "jon.doge"
+      }
+    },
+    {
+      "id": "alias-to-a-subname-is-no-alias",
+      "names": {
+        "jon.doge": {
+          "cname": "blog.dog.doge"
+        },
+        "dog.doge": {},
+        "blog.dog.doge": {
+          "site": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbi0"
+        }
+      },
+      "open": "jon.doge",
+      "expect": {
+        "kind": "profile",
+        "from": "jon.doge",
+        "pay": "holder"
       }
     }
   ]
