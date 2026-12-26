@@ -1,0 +1,94 @@
+{
+  "core": "/Shibetoshi:1.14.9/",
+  "relay": "acceptnonstdtxn=0",
+  "nodes": 2,
+  "blocks": 280,
+  "held": 21,
+  "of": 21,
+  "results": [
+    {
+      "title": "a name copied out of the mempool stays with who committed first",
+      "holds": true
+    },
+    {
+      "title": "a commit counts for 30 blocks and not for 31",
+      "holds": true
+    },
+    {
+      "title": "in one block, the first commit wins whatever the order of the reveals",
+      "holds": true
+    },
+    {
+      "title": "a pending name can be sold and then lost, and a final one cannot",
+      "holds": true
+    },
+    {
+      "title": "the older lock lets anybody change the file, the committed lock does not",
+      "holds": true
+    },
+    {
+      "title": "a sale pays the seller and the name goes to the buyer, with no records left",
+      "holds": true
+    },
+    {
+      "title": "the name follows its koinu, not the number of its input",
+      "holds": true
+    },
+    {
+      "title": "two names can share a coin, and both can leave it",
+      "holds": true
+    },
+    {
+      "title": "registered and sold in one block: the records do not come along",
+      "holds": true
+    },
+    {
+      "title": "a config in the transaction of the sale counts for the buyer and not for the seller",
+      "holds": true
+    },
+    {
+      "title": "only the key that holds a name writes its records",
+      "holds": true
+    },
+    {
+      "title": "a signature that leaves something open does not count",
+      "holds": true
+    },
+    {
+      "title": "a key of 65 bytes ranks by its reveal",
+      "holds": true
+    },
+    {
+      "title": "a coin that held another inscription can hold a name",
+      "holds": true
+    },
+    {
+      "title": "a burned name stays taken and nobody writes for it",
+      "holds": true
+    },
+    {
+      "title": "a name spent as a fee goes to the miner",
+      "holds": true
+    },
+    {
+      "title": "an address wears a name until it leaves, and it does not come back by itself",
+      "holds": true
+    },
+    {
+      "title": "a script address can hold a name and send it on, and has no records",
+      "holds": true
+    },
+    {
+      "title": "a claim of work must be met",
+      "holds": true
+    },
+    {
+      "title": "a long push, a page and a later input hold no name",
+      "holds": true
+    },
+    {
+      "title": "after a reorg the names are those of the new branch",
+      "holds": true
+    }
+  ]
+}
