@@ -308,38 +308,6 @@ export const scenarios = {
     assert.equal(row.owner, bob.address);
   },
 
-  'a site signed as one chain can’t show before its files are there': async (c) => {
-    const ann = person();
-    await inscribe(c, 'one-chain.doge', ann);
-    const fund = c.give({ value: 100_000_000, script: ann.script });
-    // Each inscription is paid with the change of the one before it, so all of it can be signed at once.
-    let coin = at(fund, 1, ann, 100_000_000);
-    const steps = [];
-    const add = (body, type) => {
-      const made = commitTo(body, ann, { type });
-      const commit = pay([coin], [{ value: LOCK, script: made.script }, to(ann, coin.value - LOCK - 2_000_000)]);
-      const change = at(commit, 1, ann, coin.value - LOCK - 2_000_000);
-      const shown = reveal(made, { txid: commit.txid, vout: 0 }, [to(ann), to(ann, change.value)], { extra: [change] });
-      steps.push(commit, shown);
-      coin = at(shown, 1, ann, change.value);
-      return `${shown.txid}i0`;
-    };
-    const map = { '/': add('<link rel="stylesheet" href="a.css">Hello', 'text/html'), '/a.css': add('body{color:gold}', 'text/css') };
-    add(json('config', 'one-chain.doge', { map }), 'application/json');
-    const last = steps.at(-1);
-
-    // The record alone, or with one file missing, fits in no block.
-    for (const some of [[last], steps.slice(2)]) {
-      const why = await c.refused([fund, ...some]).catch((e) => e.message);
-      if (why !== null) assert.match(why, /missingorspent|missing-inputs/);
-    }
-    assert.ok(await c.relays(fund, ...steps), 'the whole chain is ordinary transactions');
-    await c.mine([fund, ...steps.slice(0, 3)]);
-    assert.equal((await c.index()).name('one-chain.doge').records.site, undefined);
-    await c.mine(steps.slice(3));
-    assert.equal((await c.index()).name('one-chain.doge').records.site, `${last.txid}i0`);
-  },
-
   'a claim of work must be met': async (c) => {
     const [ann, bob] = [person(), person()];
     const body = json('reg', 'worked.doge', { bitworkr: '0' });
@@ -395,5 +363,37 @@ export const scenarios = {
     const b = make(c, 'reorg.doge', bob);
     await c.replace(2, [[b.commit], [b.reveal], []]);
     assert.equal((await c.index()).name('reorg.doge').owner, bob.address);
+  },
+
+  'a site signed as one chain can’t show before its files are there': async (c) => {
+    const ann = person();
+    await inscribe(c, 'one-chain.doge', ann);
+    const fund = c.give({ value: 100_000_000, script: ann.script });
+    // Each inscription is paid with the change of the one before it, so all of it can be signed at once.
+    let coin = at(fund, 1, ann, 100_000_000);
+    const steps = [];
+    const add = (body, type) => {
+      const made = commitTo(body, ann, { type });
+      const commit = pay([coin], [{ value: LOCK, script: made.script }, to(ann, coin.value - LOCK - 2_000_000)]);
+      const change = at(commit, 1, ann, coin.value - LOCK - 2_000_000);
+      const shown = reveal(made, { txid: commit.txid, vout: 0 }, [to(ann), to(ann, change.value)], { extra: [change] });
+      steps.push(commit, shown);
+      coin = at(shown, 1, ann, change.value);
+      return `${shown.txid}i0`;
+    };
+    const map = { '/': add('<link rel="stylesheet" href="a.css">Hello', 'text/html'), '/a.css': add('body{color:gold}', 'text/css') };
+    add(json('config', 'one-chain.doge', { map }), 'application/json');
+    const last = steps.at(-1);
+
+    // The record alone, or with one file missing, fits in no block.
+    for (const some of [[last], steps.slice(2)]) {
+      const why = await c.refused([fund, ...some]).catch((e) => e.message);
+      if (why !== null) assert.match(why, /missingorspent|missing-inputs/);
+    }
+    assert.ok(await c.relays(fund, ...steps), 'the whole chain is ordinary transactions');
+    await c.mine([fund, ...steps.slice(0, 3)]);
+    assert.equal((await c.index()).name('one-chain.doge').records.site, undefined);
+    await c.mine(steps.slice(3));
+    assert.equal((await c.index()).name('one-chain.doge').records.site, `${last.txid}i0`);
   },
 };
